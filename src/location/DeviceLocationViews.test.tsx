@@ -39,6 +39,9 @@ describe('device location consent and personal settings', () => {
     expect(html).toContain('>開啟</button>');
     expect(html).toContain('瀏覽器已拒絕定位');
     expect(html).toContain('網站設定');
+    expect(html).toContain('再回到 Atlas');
+    expect(html).toContain('重新開啟裝置定位');
+    expect(html).toContain('只重新整理不會重新開啟');
   });
 
   it.each([

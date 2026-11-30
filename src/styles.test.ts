@@ -47,7 +47,11 @@ describe('the shared radius and stripe rules', () => {
     expect(mobile['.app-shell:has(.account-menu[open]) .map-scene .map-location'].opacity).toBe('0');
     expect(mobile['.app-shell .map-scene .map-legend'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 116px)');
     expect(mobile['.app-shell .map-scene .map-legend'].left).toBe('12px');
-    expect(mobile['.app-shell .map-scene .map-notice'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 158px)');
+    expect(mobile['.app-shell .map-scene .map-notice:not(.device-location-notice)'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 158px)');
+    expect(mobile['.app-shell .map-scene .map-notice']?.bottom).toBeUndefined();
+    const map = declarations('map/map.css');
+    expect(map['.map-notice.device-location-notice'].bottom).toBe('auto');
+    expect(map['.map-notice.device-location-notice'].height).toBe('auto');
     expect(mobile['.app-shell .map-scene .fp-editor-dock'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 88px)');
     expect(mobile['.app-shell .map-scene .fp-editor-dock'].left).toBe('12px');
     expect(mobile['.app-shell .map-scene .fp-editor-dock'].right).toBe('12px');
