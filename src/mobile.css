@@ -46,7 +46,9 @@
   /* Bottom chrome stacks once: legend above the scale and the small attribution button,
      so the four-state key never sits under the 50 m bar. */
   .app-shell .map-scene .map-legend { left: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 116px); }
-  .app-shell .map-scene .map-notice { bottom: calc(env(safe-area-inset-bottom, 0px) + 158px); }
+  /* Only the base-map failure belongs above the bottom sheet. The location alert is
+     top-anchored by map.css; adding a bottom offset here stretches it over the map. */
+  .app-shell .map-scene .map-notice:not(.device-location-notice) { bottom: calc(env(safe-area-inset-bottom, 0px) + 158px); }
   .app-shell .map-scene .maplibregl-ctrl-bottom-left, .app-shell .map-scene .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); }
   .app-shell .map-scene .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin-left: 12px !important; }
   .app-shell .map-scene .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin-right: 12px !important; }

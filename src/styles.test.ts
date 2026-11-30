@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const files = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(join(directory, entry.name)) : [join(directory, entry.name)]);
 const source = files(fileURLToPath(new URL('.', import.meta.url)));
-const circles = new Set(['.demo-badge>span', '.status-pill i', '.app-statusbar i', '.help-legend i', '.building-row__name i', '.cf-plate__state i', '.cf-room-list__pick i', '.cf-event__rail span', '.cf-state-mark i', '.cf-floor-state', '.cf-choice__dot', '.loading-orbit', '.building-map-marker.is-compact', '.building-map-marker span', '.legend-swatch', '.floor-map-label__breakdown b', '.photo-service i']);
+const circles = new Set(['.demo-badge>span', '.status-pill i', '.app-statusbar i', '.help-legend i', '.building-row__name i', '.cf-plate__state i', '.cf-room-list__pick i', '.cf-event__rail span', '.cf-state-mark i', '.cf-floor-state', '.cf-choice__dot', '.loading-orbit', '.building-map-marker.is-compact', '.building-map-marker span', '.legend-swatch', '.floor-map-label__breakdown b', '.photo-service i', '.location-consent__icon', '.device-location-marker']);
 
 describe('the shared radius and stripe rules', () => {
   it('defines the shared radius tokens in the theme', () => {
@@ -47,7 +47,11 @@ describe('the shared radius and stripe rules', () => {
     expect(mobile['.app-shell:has(.account-menu[open]) .map-scene .map-location'].opacity).toBe('0');
     expect(mobile['.app-shell .map-scene .map-legend'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 116px)');
     expect(mobile['.app-shell .map-scene .map-legend'].left).toBe('12px');
-    expect(mobile['.app-shell .map-scene .map-notice'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 158px)');
+    expect(mobile['.app-shell .map-scene .map-notice:not(.device-location-notice)'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 158px)');
+    expect(mobile['.app-shell .map-scene .map-notice']?.bottom).toBeUndefined();
+    const map = declarations('map/map.css');
+    expect(map['.map-notice.device-location-notice'].bottom).toBe('auto');
+    expect(map['.map-notice.device-location-notice'].height).toBe('auto');
     expect(mobile['.app-shell .map-scene .fp-editor-dock'].bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 88px)');
     expect(mobile['.app-shell .map-scene .fp-editor-dock'].left).toBe('12px');
     expect(mobile['.app-shell .map-scene .fp-editor-dock'].right).toBe('12px');
