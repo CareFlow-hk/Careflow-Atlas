@@ -15,8 +15,8 @@ import './accounts.css';
  * Where this device's workspace lives. `local` until every condition for sync holds: the
  * switch is on, the institution has a key, and this device has unlocked it.
  */
-const MemberPreview = lazy(() => import('./MemberPreview'));
-const isTrialMember = (session: Session) => session.user.orgId === 'org-trial' && session.user.role === 'MEMBER';
+const TrialPreview = lazy(() => import('./TrialPreview'));
+const isDemoAccount = (session: Session) => session.user.orgId === 'org-trial' && !session.user.platformAdmin;
 type Sync =
   | { mode: 'checking' }
   | { mode: 'local'; reason: 'off' | 'nokey' | 'error' }
@@ -83,7 +83,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const accept = useCallback((next: Session) => {
     sessionRef.current = next;
     setCsrf(next.csrf); setSession(next);
-    if (isTrialMember(next)) return;
+    if (isDemoAccount(next)) return;
     setWorkspaceAccount(accountOf(next), undefined, cipher.current);
     void api<{ features: FeatureSwitches }>('/features').then(value => setFeatures(value.features)).catch(() => setFeatures({}))
       .finally(() => setFeaturesLoaded(true));
@@ -102,7 +102,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     const current = sessionRef.current;
-    if (!userId || !featuresLoaded || !current || isTrialMember(current)) return;
+    if (!userId || !featuresLoaded || !current || isDemoAccount(current)) return;
     if (!syncOn) { settle({ mode: 'local', reason: 'off' }); return; }
     let live = true;
     void (async () => {
@@ -193,7 +193,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     {grant ? <button className="account-text-button" onClick={() => { setGrant(''); setError(''); }}>返回登入</button> : <details><summary>忘記密碼或沒有帳號？</summary><p>請聯絡機構管理員核對身份，獲取一次性邀請或重設連結。管理員無法登入時，由 VPS 運維人員執行恢復命令。</p></details>}
     <p className="account-note">目前工作台僅用於合成資料示範。管理員開啟「跨裝置同步」、設定機構密語並在裝置解鎖後，伺服器確認的改動才可由同一機構成員在下次拉取時看到；住戶姓名、電話和記錄文字先在瀏覽器加密才存到伺服器。未開啟或未解鎖時，資料只留在這部裝置。這仍不是正式的業務資料庫。</p>
   </section></main>;
-  if (isTrialMember(session)) return <MemberPreview guide={1} logout={() => void logout()}>{children}</MemberPreview>;
+  if (isDemoAccount(session)) return <TrialPreview key={session.user.id} role={session.user.role} guide={1} error={error} busy={busy} logout={() => void logout()}>{children}</TrialPreview>;
   if (sync.mode === 'checking') return <main className="account-loading" role="status">正在確認同步設定…</main>;
   const admin = session.user.role === 'ADMIN';
   const scope = keyScope(session);

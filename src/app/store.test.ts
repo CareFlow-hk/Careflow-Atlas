@@ -661,14 +661,14 @@ describe('closing a task in the app', () => {
   });
 });
 
-describe('member preview', () => {
-  it('uses fresh memory each visit, including preferences, without reading or writing an account cache', async () => {
-    const preview = { id: 'visitor', name: '員工試用', role: 'MEMBER', preview: true } as const;
+describe('trial previews', () => {
+  it.each(['ADMIN','MEMBER'] as const)('%s uses fresh memory each visit, including preferences, without reading or writing an account cache', async role => {
+    const preview = { id: 'visitor', name: '試用', role, preview: true } as const;
     const storage = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() };
     vi.stubGlobal('localStorage', storage);
     try {
-      expect(() => setWorkspaceAccount({ ...preview, orgId: 'org-a' })).toThrow();
       expect(() => setWorkspaceAccount(preview, undefined, plain)).toThrow();
+      expect(() => setWorkspaceAccount({ ...preview, orgId: 'org-a' })).toThrow();
       setWorkspaceAccount(preview);
       const state = useWorkspace.getState;
       await state().initialize();

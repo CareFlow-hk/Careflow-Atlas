@@ -42,7 +42,7 @@ test('QR codes grant only a demo role, never an account login or a password rese
     assert.equal(response.status, 200);
     assert.equal(response.headers.has('set-cookie'), false);
     const data = await response.json();
-    assert.deepEqual(Object.keys(data).sort(), ['expiresAt', 'role', 'ticket']);
+    assert.deepEqual(Object.keys(data).sort(), role === 'MEMBER' ? ['expiresAt', 'role', 'showGuide', 'ticket'] : ['expiresAt', 'role', 'ticket']);
     assert.equal(data.role, role);
     const { ticket } = data;
     assert.equal((await (await send({ action: 'resume', ticket })).json()).role, role);
@@ -53,7 +53,7 @@ test('QR codes grant only a demo role, never an account login or a password rese
     assert.equal((await send({ action: 'resume', ticket })).status, 401);
     assert.equal((await send(login(code))).status, 200);
   }
-  for (const table of ['sessions', 'grants', 'org_workspaces']) assert.equal(auth.get('SELECT count(*) AS n FROM ' + table).n, 0);
+  for (const table of ['sessions', 'grants', 'org_workspaces', 'audit']) assert.equal(auth.get('SELECT count(*) AS n FROM ' + table).n, 0);
 });
 
 test('QR and ticket expiry, role, institution, disable, password change and withdrawal are enforced', t => {
@@ -118,5 +118,23 @@ test('a sponsored visitor gets a guide on entry or changed network without creat
     assert.equal(auth.get('SELECT count(*) AS n FROM ' + table).n, 0);
   }
   exchange(login(admin), 'proxy');
-  assert.equal(auth.get("SELECT count(*) AS n FROM audit WHERE action='trial_login'").n, 1);
+  assert.equal(auth.get('SELECT count(*) AS n FROM audit').n, 0);
+});
+
+test('two manager scans and a sponsored member remain independent, including sign-out and grant rotation', t => {
+  const { auth, entries, file } = setup(t);
+  const sample = { ...entries[0], hash: digest(member), sample: 'MEMBER' };
+  writeFileSync(file, JSON.stringify([entries[0], sample]));
+  const exchange = createTrial(auth, file);
+  const first = exchange(login(admin)), second = exchange(login(admin)), staff = exchange(login(member));
+  const resume = ({ticket}) => exchange({action:'resume', ticket});
+  assert.notEqual(first.ticket, second.ticket);
+  exchange({action:'logout', ticket:first.ticket});
+  assert.throws(() => resume(first), {status:401});
+  assert.equal(resume(second).role, 'ADMIN');
+  assert.equal(resume(staff).role, 'MEMBER');
+  writeFileSync(file, JSON.stringify([sample]));
+  assert.throws(() => resume(second), {status:401});
+  assert.equal(resume(staff).role, 'MEMBER');
+  for (const table of ['sessions', 'grants', 'org_workspaces', 'audit']) assert.equal(auth.get('SELECT count(*) AS n FROM ' + table).n, 0);
 });

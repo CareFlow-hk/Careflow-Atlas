@@ -797,7 +797,8 @@ test('trial account privacy applies to password sessions, including ones created
     ['/api/place-search', 'GET'], ['/api/ai/assist', 'POST'], ['/api/photos/recognize', 'POST']]) {
     const response = await f.request(path, { ...employee, method, body: {} });
     assert.equal(response.status, 403, path);
-    assert.match(response.value.error, /員工試用/);
+    assert.match(response.value.error, /試用帳號/);
+    assert.equal((await f.request(path, { ...trial, method, body: {} })).status, 403, path);
   }
   assert.equal((await f.request('/api/sessions', employee)).status, 403);
   assert.equal((await f.request('/api/password', { ...employee, method: 'POST' })).status, 403);
@@ -834,7 +835,7 @@ test('platform sets role permissions per org, preserves audit and blocks stale w
   assert((await f.request('/api/admin/audit',owner)).value.events.some(e=>e.action==='permission_disabled'));
 });
 
-test('anonymous audit omits identity fields, trial peers stay private even with member privileges enabled', async t => {
+test('trial admins cannot enable account changes or view identities even with legacy permissions', async t => {
   const f = await fixture(t);
   const owner = await f.platform(await f.account('ADMIN','owner@example.test'));
   createOrg(f.auth,'org-trial','試用');
@@ -844,9 +845,20 @@ test('anonymous audit omits identity fields, trial peers stay private even with 
   const orgs = (await f.request('/api/admin/orgs',owner)).value.orgs;
   const policy = orgs.find(o=>o.id==='org-trial').policies.ADMIN;
   const update = body => f.request('/api/admin/role-permissions', { method:'PUT', ...owner, body:{orgId:'org-trial',role:'ADMIN',...body} });
-  const granted = await update({revision:0,rights:{...policy.rights,audit:true,profiles:true,changeStatus:true,resetPasswords:true}});
+  const old = { ...policy.rights, audit:true, profiles:true, changeStatus:true, resetPasswords:true, invite:true };
+  assert.equal((await update({ revision:0, rights:old })).status,403);
+  const granted = await update({revision:0,rights:{...policy.rights,audit:true}});
   assert.equal(granted.status,200);
-  assert.equal((await f.request('/api/admin/users',manager)).value.users.length,1);
+  f.auth.run("UPDATE account_permissions SET settings=? WHERE org_id='org-trial'",JSON.stringify(old));
+  const member = await f.account('MEMBER','member@example.test');
+  f.auth.run("UPDATE users SET org_id='org-trial' WHERE id=?", member.id);
+  const directory = (await f.request('/api/admin/users',manager)).value.users;
+  assert.equal(directory.length, 2);
+  assert(directory.every(row => !row.email && row.id.startsWith('row-')));
+  assert.equal((await f.request('/api/admin/users/'+member.id+'/reset',{method:'POST',...manager})).status,403);
+  assert.equal((await f.request('/api/admin/users/'+member.id,{method:'PATCH',...manager,body:{name:'test',role:'MEMBER',disabled:true}})).status,403);
+  assert.equal(f.auth.userById(member.id).disabled,0);
+  assert.equal((await f.request('/api/admin/users',{method:'POST',...manager,body:{name:'test',role:'MEMBER',email:'new@example.test'}})).status,403);
   const events = (await f.request('/api/admin/audit',manager)).value.events;
   assert(events.length && events.every(e=>e.anonymous && !e.target && !e.actor && !e.target_email && !e.actor_email));
   assert.equal((await f.request('/api/admin/users/'+personal.id+'/reset',{method:'POST',...manager})).status,403);

@@ -54,7 +54,7 @@ export interface WorkspaceAccount { id: string; name: string; role?: 'ADMIN' | '
  */
 export function setWorkspaceAccount(account?: string | WorkspaceAccount, name?: string, cipher?: WorkspaceCipher) {
   const preview = typeof account === 'object' && account?.preview === true;
-  if (preview && (cipher || account.orgId || account.role !== 'MEMBER')) throw new Error('匿名試用不能使用機構工作區。');
+  if (preview && (cipher || account.orgId || !account.role)) throw new Error('匿名試用不能使用機構工作區。');
   const id = typeof account === 'string' ? account : account?.id;
   const fullName = typeof account === 'string' ? name : account?.name;
   const role = typeof account === 'object' ? account?.role : undefined;

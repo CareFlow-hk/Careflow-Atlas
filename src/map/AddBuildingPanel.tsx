@@ -21,7 +21,8 @@ interface Props {
   neighbours?: readonly KnownBuilding[];
   buildings: readonly SpatialBuilding[];
   onSelectBuilding: (id: string) => void;
-  onAdd: (input: NewBuildingInput) => { error: string; field: string } | undefined;
+  demo?: boolean;
+  onAdd: (input: NewBuildingInput, source: 'map' | 'search') => { error: string; field: string } | undefined;
   onCancel: () => void;
   find?: (p: { lng: number; lat: number }) => Promise<FootprintMatch>;
   /**
@@ -29,6 +30,8 @@ interface Props {
    * lives on the server, which refuses the request whether or not the box is drawn.
    */
   search?: (query: string) => Promise<PlaceResult[]>;
+  /** What the search box suggests. The demo passes examples from its own fictional list rather than a real building's name. */
+  searchPlaceholder?: string;
   /** A device-only fix, sampled once when each search returns; never sent to the address service. */
   deviceLocation?: DeviceFix;
 }
@@ -38,7 +41,7 @@ const C = footprintEditorColors;
 const NOWHERE: Origin = { lng: 0, lat: 0 };
 
 /** Pick a spot on the flat map — left-click for a mapped building, right-click for a new one — then name it and shape it. */
-export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding, onAdd, onCancel, find = findOsmFootprint, search, deviceLocation }: Props) {
+export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onSelectBuilding, onAdd, onCancel, find = findOsmFootprint, search, searchPlaceholder, deviceLocation }: Props) {
   const [picked, setPicked] = useState<Picked>();
   const [form, setForm] = useState<AddBuildingForm>({ name: '', address: '' });
   const [problem, setProblem] = useState<{ text: string; field?: string }>();
@@ -109,15 +112,19 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
       setChosenBySearch(false);
       pickAt({ lng: e.lngLat.lng, lat: e.lngLat.lat }, manual);
     };
-    const click = (e: MapMouseEvent) => place(e, false);
+    const click = (e: MapMouseEvent) => place(e, demo);
     const contextmenu = (e: MapMouseEvent) => place(e, true);
     map.on('click', click);
     map.on('contextmenu', contextmenu);
     return () => { map.off('click', click); map.off('contextmenu', contextmenu); };
-  }, [map, pickAt, onShape]);
+  }, [map, pickAt, onShape, demo]);
 
   const first = !!picked && pickCount.current === 1;
-  useEffect(() => { if (first) nameRef.current?.focus(); }, [first]);
+  useEffect(() => {
+    // Leave room to reposition a trial outline on touch screens. Bringing up
+    // the keyboard automatically can cover both the map and its controls.
+    if (first && !(demo && window.matchMedia('(max-width: 760px)').matches)) nameRef.current?.focus();
+  }, [first, demo]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', key);
@@ -163,7 +170,7 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
   const choosePlace = (result: PlaceResult) => {
     send({ kind: 'chosen' }); setChosenBySearch(true);
     setForm(current => fillFromPlace(current, result));
-    pickAt({ lng: result.lng, lat: result.lat }, false);
+    pickAt({ lng: result.lng, lat: result.lat }, demo);
   };
 
   // A searched name can point at a building the atlas already has; saying so is a warning with
@@ -181,22 +188,24 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!picked || (!picked.manual && !picked.match) || shape.problem || collisions.length) return;
-    const refused = onAdd(buildingInput(form, picked, outline ? { ring: outline, edited } : undefined));
+    const refused = onAdd(buildingInput(form, picked, outline ? { ring: outline, edited } : undefined), chosenBySearch ? 'search' : 'map');
     setProblem(refused ? { text: refused.error, field: refused.field } : undefined);
   };
-  const note = picked ? shapeNote(picked) : undefined;
+  const note = picked ? demo
+    ? { text: '已放置示範輪廓。可拖動邊線或頂點調整形狀。', check: false }
+    : shapeNote(picked) : undefined;
   // Where 用地圖形狀 can put the outline back, when the basemap had one to offer.
   const matched = picked && !picked.manual && picked.match && picked.match.kind !== 'none' ? picked.match.ring : undefined;
   const field = (name: keyof typeof form) => ({ value: form[name], 'aria-invalid': problem?.field === name || undefined, onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [name]: e.target.value }) });
 
   return (
-    <div className="fp-editor add-building" role="region" aria-label="新增大廈">
+    <div className="fp-editor add-building" data-demo={demo || undefined} data-placement={picked ? chosenBySearch ? 'search' : 'map' : 'waiting'} role="region" aria-label="新增大廈">
       <div className="fp-editor__head">
         <strong>新增大廈</strong>
         <button type="button" className="add-building__close" aria-label="取消新增大廈" onClick={onCancel}><X size={16} /></button>
       </div>
       {search && <form className="add-building__search" role="search" onSubmit={submitSearch}>
-        <label>大廈名稱或地址<input value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder="例如：福滿大廈、下鄉道 3 號" aria-label="大廈名稱或地址" /></label>
+        <label>大廈名稱或地址<input value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder={searchPlaceholder ?? '例如：福滿大廈、下鄉道 3 號'} aria-label="大廈名稱或地址" /></label>
         <button type="submit" disabled={box.searching || box.query.trim().length < 2}>{box.searching ? '搜尋中…' : '搜尋'}</button>
       </form>}
       {box.problem && <p className="fp-editor__note is-problem" role="status">{box.problem}</p>}
@@ -215,7 +224,7 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
         這個位置已有「{occupied.name.trim() || '未命名大廈'}」，可能是同一幢大廈。
         <button type="button" onClick={() => onSelectBuilding(occupied.id)}>前往該大廈</button>
       </p>}
-      {!picked ? <p className="fp-editor__hint">在地圖上<b>點一下大廈</b>的位置，系統會套用底圖上這幢建築的形狀；在空白位置<b>按右鍵</b>，就直接新增一個底圖上沒有的大廈單位。地址可以留空，大廈編號會自動編；樓層之後在「編輯結構」加。按 Esc 取消。</p> : <form onSubmit={submit} onKeyDown={keydown}>
+      {!picked ? demo ? <p className="fp-editor__hint">點地圖選位置，或搜尋上方的虛構地址。選好後可拖動輪廓，再填寫樓名。</p> : <p className="fp-editor__hint">在地圖上<b>點一下大廈</b>的位置，系統會套用底圖上這幢建築的形狀；在空白位置<b>按右鍵</b>，就直接新增一個底圖上沒有的大廈單位。地址可以留空，大廈編號會自動編；樓層之後在「編輯結構」加。按 Esc 取消。</p> : <form onSubmit={submit} onKeyDown={keydown}>
         <p className={`fp-editor__note ${note?.check ? 'is-problem' : ''}`} role="status">{note?.text}<br /><small>點地圖其他位置可重新選擇。</small></p>
         {outline && <div className="add-building__shape" role="group" aria-label="大廈形狀">
           <div className="add-building__shape-head">
@@ -224,7 +233,7 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
             <button type="button" onClick={() => setShapeRefusal(shape.removeSelected())} disabled={shape.selected === undefined} title="刪除選中的頂點"><Trash2 size={14} />刪除頂點</button>
             {matched && <button type="button" onClick={() => { setShapeRefusal(undefined); shape.replace(matched); }} title="換回底圖上這幢建築的形狀"><MapPin size={14} />用地圖形狀</button>}
           </div>
-          <p className="add-building__shape-hint">直接在地圖上拖動：拖<b>邊</b>＝平行移動（按住 Alt 可自由移動）· 拖<b>頂點</b> · 點邊中間的<b>小圓點</b>加頂點 · 選中頂點按 Delete 刪除 · ⌘Z 復原。</p>
+          {!demo && <p className="add-building__shape-hint">直接在地圖上拖動：拖<b>邊</b>＝平行移動（按住 Alt 可自由移動）· 拖<b>頂點</b> · 點邊中間的<b>小圓點</b>加頂點 · 選中頂點按 Delete 刪除 · ⌘Z 復原。</p>}
         </div>}
         {(shape.problem ?? shapeRefusal) && <p className="fp-editor__note is-problem" role="status">{shape.problem ?? shapeRefusal}</p>}
         <OverlapNotice buildings={collisions} onSelect={onSelectBuilding} />
@@ -233,7 +242,7 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
           <label>地址（可留空）<input ref={addressRef} {...field('address')} placeholder={suggestion ? suggestion.text : '例如：第三街 88 號'} /></label>
         </div>
         {suggestion && !form.address.trim() && <button type="button" className="add-building__suggest" onClick={fillAddress}>
-          <CornerDownLeft size={14} aria-hidden="true" />按 Tab 或點此填入「{suggestion.text}」
+          <CornerDownLeft size={14} aria-hidden="true" />{!demo && '按 Tab 或'}點此填入「{suggestion.text}」
           <small>約 {Math.round(suggestion.distance)} 米外的{suggestion.name}</small>
         </button>}
         {problem && <p className="fp-editor__note is-problem" role="alert">{problem.text}</p>}

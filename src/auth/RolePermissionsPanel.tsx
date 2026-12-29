@@ -40,15 +40,16 @@ export function RolePermissionsPanel({ orgs, onSaved }: {
         <option value="ADMIN">機構管理員</option><option value="MEMBER">員工</option>
       </select></label>
     </div>
-    {org.id === 'org-trial' && <p className="policy-note">試用機構會隱藏其他管理員及操作記錄中的身份。共用帳號建議只開啟匿名名單。</p>}
+    {org.id === 'org-trial' && <p className="policy-note">試用帳號僅可獲授匿名檢視權限。掃碼試用只會顯示虛構團隊，無法管理實際帳號。</p>}
     <div className="policy-grid">{permissionKeys.filter(key => key in rights).map(key => {
       const parent = needs[key];
-      const blocked = parent && !rights[parent];
+      const restricted = org.id === 'org-trial' && key !== 'directory' && key !== 'audit';
+      const blocked = restricted || (parent && !rights[parent]);
       return <label key={key} className={blocked ? 'is-locked' : ''}>
         <input type="checkbox" checked={!!rights[key]} disabled={busy || !!blocked} onChange={e => {
           setMessage(''); setDraft({ ...policy, rights: toggleRight(rights, key, e.target.checked) });
         }} />
-        <span>{permissionLabels[key]}{blocked && <small>須先開啟「{permissionLabels[parent]}」</small>}</span>
+        <span>{permissionLabels[key]}{!restricted && blocked && parent && <small>須先開啟「{permissionLabels[parent]}」</small>}</span>
       </label>;
     })}</div>
     {changed.length > 0 && <p>{changed.length} 項未儲存。{changed.some(k => !rights[k]) && '收回權限時，該角色的使用者須重新登入。'}請先儲存或取消，再切換機構或角色。</p>}

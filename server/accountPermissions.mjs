@@ -10,6 +10,9 @@ const needs = {
   changeStatus: 'profiles', resetPasswords: 'profiles', revokeDevices: 'devices',
 };
 const allowed = (keys, orgId) => Object.fromEntries(keys.map(key => [key, orgId !== 'org-trial' || key === 'directory']));
+// Shared trial passwords may at most read anonymised summaries, including when
+// a policy predates this restriction. QR visitors have no account session at all.
+const available = (orgId, key) => orgId !== 'org-trial' || key === 'directory' || key === 'audit';
 const deny = '沒有這項帳號操作權限。';
 
 export function createAccountPermissions(db, { get, run, audit, transaction }) {
@@ -25,7 +28,7 @@ export function createAccountPermissions(db, { get, run, audit, transaction }) {
     const keys = roleKeys[role];
     const settings = row ? JSON.parse(row.settings) : allowed(keys, orgId);
     // Unknown/missing permissions in saved policies never open new operations implicitly.
-    const rights = Object.fromEntries(keys.map(key => [key, settings[key] === true]));
+    const rights = Object.fromEntries(keys.map(key => [key, available(orgId, key) && settings[key] === true]));
     for (const [child, parent] of Object.entries(needs)) if (child in rights && !rights[parent]) rights[child] = false;
     return { rights, revision: row?.revision ?? 0 };
   }
@@ -42,6 +45,7 @@ export function createAccountPermissions(db, { get, run, audit, transaction }) {
     const keys = roleKeys[role];
     requireValue(rights && typeof rights === 'object' && !Array.isArray(rights) && Object.keys(rights).length === keys.length &&
       keys.every(key => Object.hasOwn(rights, key) && typeof rights[key] === 'boolean'), 400, '權限清單無效。');
+    requireValue(keys.every(key => !rights[key] || available(orgId, key)), 403, '試用機構僅可提供匿名檢視。');
     for (const [child, parent] of Object.entries(needs)) requireValue(!rights[child] || rights[parent], 400, '請先開啟所需的檢視權限。');
     return transaction(() => {
       const current = policy(orgId, role);

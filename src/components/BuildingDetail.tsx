@@ -189,7 +189,7 @@ export function BuildingDetail(props: BuildingDetailProps) {
     // A single picked unit is just the selection, which already has its own mark.
     const picked = selectionActive && chosen.includes(unit.id);
     const label = `${unit.label} · ${stateLabels[unitStateValue]}${tasks ? ` · ${tasks} 項待跟進` : ""}${clue ? ` · ${clueLabels[clue]}` : ""}${editing ? " · 設定劏房間數" : ""}${picked ? " · 已選" : ""}`;
-    return <button key={unit.id} role="gridcell" className={`cf-cell is-${unitStateValue.toLowerCase()}${active ? " is-selected" : ""}${room ? " is-room" : ""}${picked ? " is-picked" : ""}`}
+    return <button key={unit.id} data-practice-unit={unit.id} role="gridcell" className={`cf-cell is-${unitStateValue.toLowerCase()}${active ? " is-selected" : ""}${room ? " is-room" : ""}${picked ? " is-picked" : ""}`}
       style={{ "--cf-state": stateColors[unitStateValue] } as CSSProperties} aria-label={label} title={label} aria-pressed={multiSelect ? picked : active} onClick={event => pick(unit, event)}>
       {tasks > 0 && <span className="cf-cell__task">↻{tasks > 1 ? tasks : ""}</span>}{!room && clueMark(clue)}
     </button>;

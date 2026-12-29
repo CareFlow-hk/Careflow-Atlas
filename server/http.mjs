@@ -13,9 +13,9 @@ import { createTrial } from './trial.mjs';
 import { HttpError, requireValue, publicUser, SESSION_IDLE_MS } from './auth.mjs';
 
 // The password route still uses normal authentication and audit. An older client
-// with a trial employee session must not sync records or submit content for processing.
+// with a trial session must not sync records or submit content for processing.
 function requireWorkspaceAccess(user) {
-  requireValue(user.org_id !== 'org-trial' || user.role !== 'MEMBER', 403, '員工試用只提供本頁示範。');
+  requireValue(user.org_id !== 'org-trial' || user.platform_admin === 1, 403, '試用帳號只提供本頁示範。');
 }
 
 export function createAuthServer(auth, { origin, secure = true, trustProxy = false, trialFile, photos = createPhotoService(), features = createFeatureStore(auth), workspace = createWorkspaceStore(auth), keys = createWorkspaceKeyStore(auth), aiProxy = createAiService(), aiRequests = createAiRequestStore(auth), places = createPlaceSearch() }) {

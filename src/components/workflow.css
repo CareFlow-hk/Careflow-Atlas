@@ -16,6 +16,12 @@
 .excel-steps h3{font-size:18px;margin:10px 0}
 .excel-steps p{font-size:14px;line-height:1.7;color:#506456;min-height:48px;margin-bottom:16px}
 .excel-steps button{width:100%;justify-content:center}
+@media (max-width:760px){
+  .cf-import .excel-steps{grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0}
+  .cf-import .excel-steps section{padding:12px 14px}
+  .cf-import .excel-steps h3{display:inline;margin:0 0 0 8px}
+  .cf-import .excel-steps p{min-height:0;margin:6px 0}
+}
 .excel-merge-summary{display:flex;gap:24px;padding:14px 18px;background:#eef5f0;border-radius:var(--radius-md);font-size:14px;margin:16px 0}
 .excel-merge-summary b{margin-left:6px;font-variant-numeric:tabular-nums}
 .cf-import-actions{flex-wrap:wrap}

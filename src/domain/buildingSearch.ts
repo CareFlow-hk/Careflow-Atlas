@@ -29,15 +29,28 @@ function includesWithNumberBoundaries(text: string, query: string): boolean {
   return false;
 }
 
-/** Filter by name or address without merging buildings or changing their order. */
+/**
+ * Wording of the open follow-up tasks a building carries, keyed by building id.
+ * The caller decides what goes in here — in the app it is only what the signed-in
+ * person can already read in 待跟進, so searching cannot reveal more than that tab.
+ */
+export type TaskTextByBuilding = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * Filter by name, address or — when the caller supplies it — the wording of the
+ * building's open tasks. Buildings are never merged and their order never changes.
+ */
 export function filterBuildings<T extends BuildingSearchItem>(
   buildings: readonly T[],
   query: string,
+  taskText?: TaskTextByBuilding,
 ): T[] {
   const normalizedQuery = normalizeBuildingQuery(query);
   if (!normalizedQuery) return [...buildings];
 
   return buildings.filter(building =>
     includesWithNumberBoundaries(normalizeBuildingQuery(building.name), normalizedQuery)
-    || includesWithNumberBoundaries(normalizeBuildingQuery(building.address), normalizedQuery));
+    || includesWithNumberBoundaries(normalizeBuildingQuery(building.address), normalizedQuery)
+    || (taskText?.get(building.id) ?? []).some(text =>
+      includesWithNumberBoundaries(normalizeBuildingQuery(text), normalizedQuery)));
 }

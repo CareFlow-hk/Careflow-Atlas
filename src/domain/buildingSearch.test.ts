@@ -66,4 +66,44 @@ describe('filterBuildings', () => {
     expect(filterBuildings(buildings, '街').map(building => building.id)).toEqual(['bldg-2', 'bldg-1']);
     expect(buildings.map(building => ({ ...building }))).toEqual(before);
   });
+
+  describe('with the wording of open tasks', () => {
+    const taskText = new Map([
+      ['bldg-third-101', ['再次上門派發資料', '合成同事', '下星期三再訪']],
+      ['bldg-harbour', ['  ']],
+    ]);
+
+    it('finds a building by the wording of a task it carries, and only that building', () => {
+      expect(filterBuildings(BUILDINGS, '派發資料', taskText).map(building => building.id)).toEqual(['bldg-third-101']);
+      expect(filterBuildings(BUILDINGS, '合成同事', taskText).map(building => building.id)).toEqual(['bldg-third-101']);
+    });
+
+    it('still finds buildings by name and address, in the original order', () => {
+      const result = filterBuildings(BUILDINGS, '第三街', taskText);
+
+      expect(result.map(building => building.id)).toEqual(['bldg-third-100', 'bldg-third-101']);
+      expect(result[0]).toBe(BUILDINGS[0]);
+    });
+
+    it('matches task wording the same way as names: whitespace, case and number boundaries', () => {
+      expect(filterBuildings(BUILDINGS, ' 再次上門 派發資料 ', taskText).map(building => building.id)).toEqual(['bldg-third-101']);
+      expect(filterBuildings(BUILDINGS, '星期三', taskText).map(building => building.id)).toEqual(['bldg-third-101']);
+      expect(filterBuildings(BUILDINGS, '星期', taskText).map(building => building.id)).toEqual(['bldg-third-101']);
+      expect(filterBuildings(BUILDINGS, '星3', taskText)).toEqual([]);
+    });
+
+    it('never matches a building whose only wording is blank', () => {
+      expect(filterBuildings(BUILDINGS, '資料', taskText).map(building => building.id)).toEqual(['bldg-third-101']);
+      expect(filterBuildings(BUILDINGS, ' ', taskText)).toEqual(BUILDINGS);
+    });
+
+    it('does not match task wording when the caller supplies none', () => {
+      expect(filterBuildings(BUILDINGS, '派發資料')).toEqual([]);
+      expect(filterBuildings(BUILDINGS, '派發資料', new Map()).length).toBe(0);
+    });
+
+    it('returns every building for an empty query even when task wording is supplied', () => {
+      expect(filterBuildings(BUILDINGS, '', taskText)).toEqual(BUILDINGS);
+    });
+  });
 });

@@ -1,11 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { setWorkspaceAccount, useWorkspace } from '../app/store';
 import type { Role } from '../app/capabilities';
-import { districtDemo } from '../data/districtDemo';
-import { DeviceLocationProvider } from '../location/DeviceLocationProvider';
-import { DeviceLocationSettings } from '../location/DeviceLocationSettings';
-import MemberPreview from './MemberPreview';
-import { AccountContext } from './accountContext';
+import TrialPreview from './TrialPreview';
 
 type Trial = { role: Role; showGuide?: boolean; expiresAt: number; ticket: string };
 const memberOnly = location.pathname === '/member/';
@@ -51,27 +46,15 @@ export default function TrialGate({ children }: { children: ReactNode }) {
   const [trial, setTrial] = useState<Trial>();
   const [message, setMessage] = useState('');
   const [guide, setGuide] = useState(0);
-  const [settings, setSettings] = useState(false);
   useEffect(() => {
     let live = true;
     const scan = () => { if (location.hash) location.reload(); };
     window.addEventListener('hashchange', scan);
     // StrictMode can replay this effect. Exchange the code just once.
     opening ??= enter();
-    void opening.then(async next => {
+    void opening.then(next => {
       if (!live) return;
-      const role = next.role;
-      if (role === 'MEMBER') {
-        setGuide(next.showGuide === false ? 0 : 1);
-        setTrial(next);
-        return;
-      }
-      // A separate local namespace per demo role, never the actual account or organisation ID.
-      setWorkspaceAccount({ id: 'qr-trial-' + role, name: '管理員試用', role });
-      await useWorkspace.getState().initialize();
-      if (!live) return;
-      const workspace = useWorkspace.getState();
-      if (!workspace.snapshot && !workspace.storageError) workspace.importSnapshot(districtDemo);
+      setGuide(next.showGuide === false ? 0 : 1);
       setTrial(next);
     }).catch(error => {
       if (live) setMessage(error instanceof TypeError || !(error instanceof Error) || error.name === 'TimeoutError'
@@ -82,7 +65,7 @@ export default function TrialGate({ children }: { children: ReactNode }) {
 
   function finish(text: string) {
     try { sessionStorage.removeItem(ticketKey); } catch { /* Nothing to forget. */ }
-    setTrial(undefined); setMessage(text); setWorkspaceAccount();
+    setTrial(undefined); setMessage(text);
   }
   useEffect(() => {
     if (!trial) return;
@@ -92,7 +75,10 @@ export default function TrialGate({ children }: { children: ReactNode }) {
       if (document.hidden) return;
       if (Date.now() >= trial.expiresAt) { finish(rescan); return; }
       void request('resume', trial.ticket).then(result => {
-        if (live && result.showGuide) setGuide(n => n + 1);
+        if (!live) return;
+        if (result.role !== trial.role) { finish(invalid); return; }
+        if (result.expiresAt < trial.expiresAt) setTrial({ ...trial, expiresAt: result.expiresAt });
+        if (result.showGuide) setGuide(n => n + 1);
       }).catch(error => {
         if (live && error instanceof Error && error.message === invalid) finish(invalid);
       });
@@ -113,25 +99,9 @@ export default function TrialGate({ children }: { children: ReactNode }) {
     <a href="/">返回一般登入</a>
   </section></main>;
   if (!trial) return <main className="account-loading" role="status">正在開啟西營盤示範街區…</main>;
-  const role = trial.role, name = role === 'ADMIN' ? '管理員試用' : '員工試用';
   const logout = () => {
     void request('logout', trial.ticket).catch(() => {});
     finish('已登出試用。' + rescan);
   };
-  if (role === 'MEMBER') return <MemberPreview guide={guide} logout={logout}>{children}</MemberPreview>;
-  return <DeviceLocationProvider accountId={'qr-trial-' + role} active allowPrompt={false}>
-    <AccountContext.Provider value={{ name, role, busy: false, features: {}, workspace: 'device', openSettings: () => setSettings(true), logout }}>
-      <div className="authenticated-app">
-        {settings ? <section className="account-page" aria-label="設定">
-          <header><div><h1>設定</h1><p>{name}</p></div><button onClick={() => setSettings(false)}>返回工作台</button></header>
-          <section><h2>西營盤示範街區</h2>
-            <p>請只使用虛構資料。改動只留在這部裝置的瀏覽器，登出後仍會保留。</p>
-            <p>可試用樓層和單位管理、撤回記錄等功能。試用期間無法管理其他帳號。</p>
-          </section>
-          <DeviceLocationSettings />
-          <button onClick={logout}>登出試用</button>
-        </section> : <div className="authenticated-workspace">{children}</div>}
-      </div>
-    </AccountContext.Provider>
-  </DeviceLocationProvider>;
+  return <TrialPreview role={trial.role} guide={guide} logout={logout}>{children}</TrialPreview>;
 }

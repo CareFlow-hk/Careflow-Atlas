@@ -42,10 +42,11 @@ export function createTrial(auth, path, now = Date.now) {
     const sample = grant.sample === 'MEMBER';
     requireValue(grant.sample === undefined || (sample && user.role === 'ADMIN'), 401, invalid);
     const role = sample ? 'MEMBER' : user.role;
+    const member = role === 'MEMBER';
     if (!login) requireValue(role === ticket.role && user.id === ticket.sponsor, 401, invalid);
     if (!login) {
       const view = { role, expiresAt: Math.min(ticket.expiresAt, grant.expiresAt) };
-      if (sample) {
+      if (member) {
         const signal = network(key, hint);
         view.showGuide = ticket.network !== signal;
         ticket.network = signal;
@@ -56,11 +57,10 @@ export function createTrial(auth, path, now = Date.now) {
     const expiresAt = Math.min(time + duration, grant.expiresAt);
     for (const [id, value] of tickets) if (value.expiresAt <= time) tickets.delete(id);
     requireValue(tickets.size < 5000, 429, '試用人數已滿，請稍後再試。');
-    // The sponsored preview opens a public synthetic dataset. It performs no user login.
-    // Account-backed trials and all ordinary password logins keep their existing audit.
+    // Both QR roles open synthetic pages. The authorising account never logs in.
+    // Ordinary password sign-ins still use auth.login and retain their audit.
     const id = digest(token);
-    if (!sample) auth.audit(null, 'trial_login', user.id);
-    tickets.set(id, { hash, expiresAt, role, sponsor: user.id, network: sample ? network(id, hint) : undefined });
-    return { role, expiresAt, ticket: token, ...(sample ? { showGuide: true } : {}) };
+    tickets.set(id, { hash, expiresAt, role, sponsor: user.id, network: member ? network(id, hint) : undefined });
+    return { role, expiresAt, ticket: token, ...(member ? { showGuide: true } : {}) };
   };
 }

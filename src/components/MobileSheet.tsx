@@ -78,6 +78,7 @@ export function MobileSheet({ temporary, snap, onSnapChange, title, hasSelection
       <span className="cf-mobile-sheet__title"><strong>{title}</strong><small>{editing && snap === 'collapsed' ? (temporary ? '草稿只在本頁保留' : '草稿保留在這部裝置') : snap === 'collapsed' ? '點按或向上滑動' : '上下滑動調整面板'}</small></span>
       {snap === 'expanded' ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
     </button>
+    {temporary && <div data-practice="sheet" />}
     {toast && <div className="cf-mobile-sheet__notice">{toast}</div>}
     <div className="cf-mobile-sheet__panes" id="cf-mobile-sheet-panes">
       <div className="cf-mobile-sheet__pane" hidden={activePane !== 'list'}>{list}</div>

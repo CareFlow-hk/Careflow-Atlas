@@ -7,6 +7,7 @@ import { Compass, Flag, Layers3, MapPinPlus, Minus, PenLine, Plus, RotateCcw, Sc
 import { FootprintEditor } from './FootprintEditor';
 import { AddBuildingPanel } from './AddBuildingPanel';
 import { searchPlaces } from './placeSearch';
+import { DEMO_SEARCH_PLACEHOLDER, createDemoPlaceSearch } from './demoPlaces';
 import type { NewBuildingInput } from '../data/newBuilding';
 import { findOsmFootprint } from './osmFootprint';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -51,9 +52,17 @@ interface MapSceneProps {
   /** Save an outline drawn in the shape editor. Without it the editor is not offered. */
   onSaveFootprint?: (buildingId: string, ring: number[][]) => void;
   /** Add a building clicked on the map. Without it the tool is not offered. */
-  onAddBuilding?: (input: NewBuildingInput) => { error: string; field: string } | undefined;
+  onStartAdding?: () => void;
+  onAddBuilding?: (input: NewBuildingInput, source: 'map' | 'search') => { error: string; field: string } | undefined;
   /** Offer name search in the add-building panel. The address service is the server's to call, and its switch is the server's to enforce. */
   placeSearch?: boolean;
+  /**
+   * Offer the same search box against the bundled fictional candidates instead of the address
+   * service — for the member trial preview, where that service is switched off. It never calls
+   * the service, so it is independent of `placeSearch` and wins over it when both are set;
+   * without it nothing changes.
+   */
+  demoPlaces?: boolean;
   /** In-memory only. A valid fix centres the initial overview once; later fixes only move its marker. */
   deviceLocation?: DeviceFix;
 }
@@ -608,7 +617,7 @@ export default function MapScene(props: MapSceneProps) {
     if (!map) return;
     const c = map.getCenter();
     beforeEdit.current = { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), maxPitch: map.getMaxPitch() };
-    setHover(undefined); setNotice(''); setAdding(true);
+    setHover(undefined); setNotice(''); props.onStartAdding?.(); setAdding(true);
     cancelPitchLock.current?.();
     cancelPitchLock.current = scheduleFlatPitchLock(map);
     // Flat, so a click lands on the ground under the building rather than behind a tall one.
@@ -627,6 +636,9 @@ export default function MapScene(props: MapSceneProps) {
   };
   // What a new building can be said to be near, as the add panel words its address suggestion.
   const neighbours = useMemo(() => props.buildings.map(b => ({ name: b.name, lng: b.longitude, lat: b.latitude })), [props.buildings]);
+  // The demo's own search, made once: its request tickets have to outlive a re-render. It is
+  // local, so it costs nothing until the panel actually offers it.
+  const demoSearch = useMemo(() => createDemoPlaceSearch(), []);
   // Opening a building (from the list, say) ends adding without saving.
   useEffect(() => { if (adding && props.selectedBuildingId) stopAdding(false); }, [props.selectedBuildingId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the building (or losing it) ends editing without saving.
@@ -658,7 +670,7 @@ export default function MapScene(props: MapSceneProps) {
     <div className="map-location"><span>香港 · 中西區 / 外展街區</span><strong>西營盤 <small>Sai Ying Pun</small></strong>
       {props.buildings.length > 0 && <div className="district-map-summary"><b>{props.buildings.length.toString().padStart(2, '0')}</b><span>個業務地點<small>{knownUnits ? `${recordedUnits} / ${knownUnits} 個已知單位有記錄` : '樓層與單位待確認'}</small></span></div>}
     </div>
-    <div className="map-toolstack">
+    <div className="map-toolstack" data-demo={props.demoPlaces || undefined}>
     <div className="map-tools" role="group" aria-label="相機控制" title="右鍵拖曳可自由旋轉及調整傾角">
       {active && active.floors.length > 0 && <button className={`map-tool ${props.expanded ? 'is-active' : ''}`} aria-label={props.expanded ? '合攏樓層' : '展開樓層'} title={props.expanded ? '合攏樓層' : '展開樓層'} aria-pressed={props.expanded} onClick={props.onToggleExpanded} disabled={!ready}><Layers3 size={19} /></button>}
       <button className="map-tool" aria-label={active ? '返回街區總覽' : '框選全部大廈'} title={active ? '返回街區總覽' : '框選全部大廈'} disabled={!ready} onClick={() => { if (active) props.onOverview(); else if (mapRef.current) frameDistrict(mapRef.current); }}><Scan size={19} /></button>
@@ -678,10 +690,10 @@ export default function MapScene(props: MapSceneProps) {
     </div>}
     </div>
     {adding && mapRef.current && props.onAddBuilding && <div className="fp-editor-dock" style={{ left: (props.insets?.left ?? 0) + 16, right: (props.insets?.right ?? 0) + 16 }}>
-      <AddBuildingPanel map={mapRef.current} neighbours={neighbours} buildings={props.buildings} search={props.placeSearch ? searchPlaces : undefined} deviceLocation={props.deviceLocation}
+      <AddBuildingPanel demo={props.demoPlaces} map={mapRef.current} neighbours={neighbours} buildings={props.buildings} search={props.demoPlaces ? demoSearch : props.placeSearch ? searchPlaces : undefined} searchPlaceholder={props.demoPlaces ? DEMO_SEARCH_PLACEHOLDER : undefined} deviceLocation={props.deviceLocation}
         onSelectBuilding={id => { stopAdding(false); props.onSelectBuilding(id); }}
         onCancel={() => stopAdding(true)}
-        onAdd={input => props.onAddBuilding?.(input)} />
+        onAdd={(input, source) => props.onAddBuilding?.(input, source)} />
     </div>}
     {editing && active && editOrigin && mapRef.current && <div className="fp-editor-dock" style={{ left: (props.insets?.left ?? 0) + 16, right: (props.insets?.right ?? 0) + 16 }}>
       <FootprintEditor key={active.id} map={mapRef.current} name={active.name} buildingId={active.id} buildings={props.buildings}
