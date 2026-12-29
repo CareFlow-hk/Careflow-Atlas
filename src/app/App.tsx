@@ -1,3 +1,4 @@
+import { MemberTour } from './MemberTour';
 import { buildingOverlapGroups } from '../map/buildingOverlaps';
 import '../map/buildingOverlaps.css';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -93,6 +94,9 @@ export default function App() {
   const workspace = useWorkspace();
   // Photo intake sends pages to Azure, so it only appears once an administrator has turned it on.
   const account = useAccount();
+  const preview = account?.preview;
+  const [tour, setTour] = useState<number>();
+  const lastTour = useRef(0);
   const deviceLocation = useDeviceLocation();
   const photoIntake = account?.features.photoIntake === true;
   const { snapshot, selectedBuildingId, selectedFloorId, selectedUnitId, expanded } = workspace;
@@ -178,7 +182,7 @@ export default function App() {
       their column too (panel 412 + tools 58). */
   const mapInsets = useMemo(() => ({ left: floating && finderOpen ? 356 : 0, right: floating && selectedBuildingId ? 470 : 0 }), [floating, finderOpen, selectedBuildingId]);
   // The "start with a building" hint is for a first look only; once a building has been opened it stays away.
-  const [explored, setExplored] = useState(() => { try { return localStorage.getItem('careflow-atlas.explored') === '1'; } catch { return false; } });
+  const [explored, setExplored] = useState(() => { if (preview) return true; try { return localStorage.getItem('careflow-atlas.explored') === '1'; } catch { return false; } });
   useEffect(() => { if (!selectedBuildingId || explored) return; setExplored(true); try { localStorage.setItem('careflow-atlas.explored', '1'); } catch { /* a hint only */ } }, [selectedBuildingId, explored]);
   const searchRef = useRef<HTMLInputElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
@@ -193,7 +197,8 @@ export default function App() {
     return () => { document.removeEventListener('keydown', dismiss); document.removeEventListener('pointerdown', outside); };
   }, [helpOpen]);
 
-  useEffect(registerWorkspaceTools, []);
+  const temporary = Boolean(preview);
+  useEffect(() => temporary ? undefined : registerWorkspaceTools(), [temporary]);
   // Resolves once the account端 copy has been read (or the local copy when there is no session).
   useEffect(() => { void workspace.initialize(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 5500); return () => clearTimeout(timer); }, [toast]);
@@ -329,7 +334,7 @@ export default function App() {
      * and the whole set is written in one step: the units that cannot be confirmed free of
      * 劏房 are counted and left out rather than silently dropped.
      */
-    const storageNote = workspace.syncMode === 'SHARED'
+    const storageNote = preview ? ' 只在本次試用生效，重新整理後會重置。' : workspace.syncMode === 'SHARED'
       ? ' 已儲存在這部裝置，等待伺服器確認同步。'
       : ' 已存在這台設備，同事暫時看不到。';
     if (editTarget.unitIds?.length) {
@@ -428,6 +433,29 @@ export default function App() {
     else setImportError('Excel 匯出失敗，請重試。');
   };
 
+  // The tour navigates real, synthetic buildings. No visit is created by a step.
+  function visitStep(step?: number) {
+    setTour(step);
+    setHelpOpen(false);
+    setQuery('');
+    setFilter(step === 5 ? 'FOLLOWUP' : 'ALL');
+    const detailStep = step !== undefined && step >= 2 && step <= 4;
+    const building = snapshot?.buildings.find(b => b.id === 'bldg-yu-an') ?? snapshot?.buildings[0];
+    workspace.selectBuilding(detailStep ? building?.id : undefined);
+    if (step === 4) {
+      const unit = snapshot?.units.find(u => u.buildingId === building?.id && !u.parentUnitId);
+      if (unit) workspace.selectUnit(unit.id);
+    }
+    const list = step === 1 || step === 5;
+    setFinderOpen(list);
+    setSheetSnap(list || detailStep ? 'half' : 'collapsed');
+  }
+  useEffect(() => {
+    if (!snapshot || !preview?.guide || lastTour.current === preview.guide || editTarget || importOpen || paperOpen || aiOpen || tour !== undefined) return;
+    lastTour.current = preview.guide;
+    visitStep(0);
+  }); // Wait for an open form to close before replaying after a network change.
+
   const finder = <aside className={`district-sidebar ${hasDistrictDemo ? 'is-expanded-demo' : ''} ${finderOpen ? 'is-open' : ''}`} aria-label="外展大廈清單">
     <button type="button" className="finder-bar" aria-expanded={floating ? finderOpen : sheetSnap !== 'collapsed'} aria-controls="finder-body" onClick={() => floating ? setFinderOpen(!finderOpen) : setSheetSnap(sheetSnap === 'collapsed' ? 'half' : 'collapsed')}>
       <MapPin size={16} /><strong>西營盤</strong>
@@ -455,11 +483,11 @@ export default function App() {
   const detail = snapshot && selectedBuildingId ? <BuildingDetail overlapPeers={overlaps.peers.get(selectedBuildingId)} onSelectBuilding={id => { workspace.selectBuilding(id); setSheetSnap('half'); }} snapshot={snapshot} selectedBuildingId={selectedBuildingId} selectedFloorId={selectedFloorId} selectedUnitId={selectedUnitId} onBack={() => { workspace.selectBuilding(); setSheetSnap('half'); }} onSelectFloor={workspace.selectFloor} onSelectUnit={workspace.selectUnit} onToggleTag={workspace.setTag} onFollowUpAction={workspace.actOnFollowUp} onStartObservation={startObservation} onStructureChange={features.structureEditing ? change => { const result = workspace.changeStructure(change); if ('error' in result) return result.error; setToast(result.message); return undefined; } : undefined} onBackup={downloadWorkbook} onWithdrawObservation={withdrawObservation} canWithdraw={canWithdraw} canDeleteStructure={may.mayRemoveStructure} /> : undefined;
   const observationEditor = editTarget && editorTargetLabel ? <ObservationEditor open variant={floating ? 'dialog' : 'sheet'} targetLabel={editorTargetLabel} subjectId={editTarget.unitIds ? undefined : editTarget.unitId ?? editTarget.buildingId} subjectType={editTarget.unitId ? 'UNIT' : 'BUILDING'} batch={editTarget.unitIds ? { units: editTarget.unitIds.length } : undefined} selectedUnits={editorUnits} onRemoveUnit={editTarget.unitIds ? removeBatchUnit : undefined} onChangeContext={() => setSheetSnap('half')} optionPrefs={workspace.optionPrefs} defaultCoverage={editDefaults.coverage} defaultAssessment={editDefaults.assessment} onClose={closeEditor} onSubmit={saveObservation} /> : undefined;
   const toastNotice = toast ? <div className="toast" key={toast} role="status"><Check size={17} /><span>{toast}</span><button aria-label="關閉提示" onClick={() => setToast('')}><X size={16} /></button></div> : undefined;
-  const syncLabel = workspace.syncMode === 'LOCAL_ONLY' ? '只存在這部裝置'
+  const syncLabel = preview ? '本頁暫存' : workspace.syncMode === 'LOCAL_ONLY' ? '只存在這部裝置'
     : workspace.syncStatus === 'SYNCED' ? '已同步'
       : workspace.syncStatus === 'SYNCING' ? '同步中'
         : workspace.syncStatus === 'ERROR' ? '同步未完成' : '等待同步';
-  const syncTitle = workspace.syncMode === 'LOCAL_ONLY'
+  const syncTitle = preview ? '重新整理或結束試用後會重置。' : workspace.syncMode === 'LOCAL_ONLY'
     ? '資料已存在這台設備，同事暫時看不到。開啟同步、設定機構密語並解鎖後才會共享。'
     : workspace.syncStatus === 'SYNCED'
       ? `伺服器已確認目前這份資料${workspace.lastSyncedAt ? `（${new Date(workspace.lastSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}）` : ''}；其他裝置可在下次拉取後看到。`
@@ -498,7 +526,7 @@ export default function App() {
         <div className="map-topbar"><div><MapPin size={15} /><span>西營盤</span>{selectedBuildingId && <><ChevronRight size={13} /><strong>{snapshot?.buildings.find(b => b.id === selectedBuildingId)?.name}</strong>{selectedFloorId && <><ChevronRight size={13} /><span>{snapshot?.floors.find(f => f.id === selectedFloorId)?.label}</span></>}{selectedUnitId && <><ChevronRight size={13} /><span>{snapshot?.units.find(u => u.id === selectedUnitId)?.label.replace(/^.*? /, '')}</span></>}</>}</div></div>
         <div className="spatial-content"><Suspense fallback={<div className="map-loading">正在準備地圖…</div>}><MapScene buildings={mapBuildings} searchMatchIds={searchMatchIds} insets={mapInsets} placeSearch={placeSearch} deviceLocation={deviceLocation.fix} selectedBuildingId={selectedBuildingId} selectedFloorId={selectedFloorId} expanded={expanded} onSelectBuilding={id => { workspace.selectBuilding(id); setSheetSnap('half'); }} onBlankClick={() => { if (!floating) setSheetSnap('collapsed'); }} onSelectFloor={workspace.selectFloor} onToggleExpanded={workspace.toggleExpanded} onOverview={() => { workspace.selectBuilding(); setSheetSnap('half'); }} onSaveFootprint={(id, ring) => { try { workspace.setFootprint(id, ring); setToast('已儲存大廈形狀。記錄沒有改變。'); } catch { setToast('形狀未能儲存，請重試。'); } }} onAddBuilding={input => { try { const refused = workspace.addBuilding(input); if (!refused) { setToast(`已新增「${input.name.trim()}」。`); setFinderOpen(false); setSheetSnap('half'); } return refused; } catch { return { error: '未能儲存，請重試。', field: '' }; } }} /></Suspense></div>
         {!selectedBuildingId && snapshot && !explored && floating && <div className="map-prompt"><span><Building2 size={19} /></span><div><strong>從一幢大廈開始</strong><p>選擇地圖標記，讓每一層的記錄展開。</p></div><ChevronRight size={18} /></div>}
-        {!floating && <MobileSheet title={observationEditor ? '記錄今次結果' : detail ? '大廈與單位' : '搜尋／大廈清單'} hasSelection={Boolean(detail)} snap={sheetSnap} onSnapChange={setSheetSnap} list={finder} detail={detail} editor={observationEditor} toast={toastNotice} />}
+        {!floating && <MobileSheet temporary={temporary} title={observationEditor ? '記錄今次結果' : detail ? '大廈與單位' : '搜尋／大廈清單'} hasSelection={Boolean(detail)} snap={sheetSnap} onSnapChange={setSheetSnap} list={finder} detail={detail} editor={observationEditor} toast={toastNotice} />}
       </section>
       {floating && detail}
     </main>
@@ -509,7 +537,7 @@ export default function App() {
       <button type="button" className="storage-banner__close" aria-label="關閉提示" onClick={workspace.dismissStorageError}><X size={16} /></button>
     </div>}
     {floating && toastNotice}
-    {helpOpen && <div ref={helpRef} id="demo-help" className="help-popover" role="region" aria-label="示範說明"><strong>這是一個外展流程示範</strong><p>大廈、住戶及記錄全部虛構。{workspace.syncMode === 'LOCAL_ONLY' ? '目前資料只存在這台設備，同事暫時看不到。' : workspace.syncStatus === 'SYNCED' ? '伺服器已確認目前這份資料，其他裝置可在下次拉取後看到。' : '目前改動先存在這台設備，尚未完成同步；伺服器確認後，其他裝置才可在下次拉取時看到。'}這仍是示範資料，不是正式的機構業務資料庫。</p><h3>顏色</h3><ul className="help-legend">{OUTREACH_STATES.map(state => <li key={state}><i style={{ background: stateColors[state] }} /><b>{stateLabels[state]}</b>{stateLegendNotes[state]}</li>)}</ul><p>「沒有記錄」不等於「沒有發現」：先查看上次結果，再決定下一步。</p><p className="help-credit">地圖底圖由 OpenFreeMap / OpenStreetMap 提供。</p><button onClick={() => setHelpOpen(false)}>知道了</button></div>}
+    {helpOpen && <div ref={helpRef} id="demo-help" className="help-popover" role="region" aria-label="示範說明"><strong>這是一個外展流程示範</strong><p>大廈、住戶及記錄全部虛構。{preview ? '本頁只供練習，重新整理或結束後會重置。若想試用管理員功能，請與 CareFlow 項目組聯絡。' : workspace.syncMode === 'LOCAL_ONLY' ? '目前資料只存在這台設備，同事暫時看不到。' : workspace.syncStatus === 'SYNCED' ? '伺服器已確認目前這份資料，其他裝置可在下次拉取後看到。' : '目前改動先存在這台設備，尚未完成同步；伺服器確認後，其他裝置才可在下次拉取時看到。'}這仍是示範資料，不是正式的機構業務資料庫。</p><h3>顏色</h3><ul className="help-legend">{OUTREACH_STATES.map(state => <li key={state}><i style={{ background: stateColors[state] }} /><b>{stateLabels[state]}</b>{stateLegendNotes[state]}</li>)}</ul><p>「沒有記錄」不等於「沒有發現」：先查看上次結果，再決定下一步。</p><p className="help-credit">地圖底圖由 OpenFreeMap / OpenStreetMap 提供。</p><button onClick={() => setHelpOpen(false)}>知道了</button></div>}
     <ImportDialog notice={toast.startsWith('Excel 已準備') ? toast : undefined} open={importOpen} review={importReview} loading={importLoading} error={importError} onClose={() => setImportOpen(false)} onFile={loadFile} onLoadDistrict={loadDistrict} onExport={() => void (snapshot ? exportExcel() : exportBlank())} exportLabel={snapshot ? undefined : '下載空白範本'} onPrint={snapshot?.buildings.length ? () => { setImportOpen(false); setPaperOpen(true); } : undefined} onRetry={openImport} onRemap={remapImport} onConfirmReplace={confirmImport} />
     {workspace.conflictsOpen && workspace.pendingConflicts.length > 0 && <SyncConflictDialog conflicts={workspace.pendingConflicts} onResolve={workspace.resolveConflicts} onDefer={workspace.deferConflicts} />}
     {/* One door for the assistant and the task list: the list is computed on this device,
@@ -518,5 +546,6 @@ export default function App() {
     {paperOpen && snapshot && <PaperForm snapshot={snapshot} buildingId={selectedBuildingId} onClose={() => setPaperOpen(false)} />}
     {snapshot && photoIntake && workspace.operator && <PhotoIntake key={workspace.operator.accountId} onApplyProposal={features.structureEditing ? workspace.applyLocationProposal : undefined} open={photoOpen} snapshot={snapshot} operator={workspace.operator} onClose={() => setPhotoOpen(false)} onSave={workspace.savePhotoPages} onView={(buildingId, unitId) => { workspace.selectBuilding(buildingId); if (unitId) workspace.selectUnit(unitId); setFinderOpen(false); }} />}
     {floating && observationEditor}
+    {preview && tour !== undefined && <MemberTour step={tour} floating={floating} navigate={visitStep} />}
   </div>;
 }

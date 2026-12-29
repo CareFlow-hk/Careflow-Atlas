@@ -62,3 +62,12 @@ describe('設定頁的角色隔離', () => {
     expect(html).toContain('type="checkbox"');
   });
 });
+
+it('試用管理員只看到匿名帳號名單，沒有登入紀錄、密語、密碼或邀請控制', () => {
+  const trial = { ...session({ role: 'ADMIN', orgId:'org-trial' }), rights:{ directory:true } };
+  const html = renderToStaticMarkup(<AccountPanel session={trial} onClose={() => undefined} onSignedOut={() => undefined} />);
+  expect(html).toContain('姓名及電郵已隱藏');
+  for (const hidden of ['修改密碼','登入狀態','登出其他裝置','邀請成員','操作記錄','管理機構密語','角色權限',trial.user.email]) {
+    expect(html).not.toContain(hidden);
+  }
+});

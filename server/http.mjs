@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { createServer } from 'node:http';
 import { createPhotoService, PHOTO_BODY_LIMIT } from './photos.mjs';
 import { createFeatureStore, FEATURES } from './features.mjs';
@@ -7,15 +8,27 @@ import { createWorkspaceKeyStore } from './workspaceKey.mjs';
 import { createAiService, AI_BODY_LIMIT } from './aiProxy.mjs';
 import { createAiRequestStore } from './aiRequests.mjs';
 import { createPlaceSearch } from './placeSearch.mjs';
+import { hiddenTrialAdmin } from './accountPermissions.mjs';
+import { createTrial } from './trial.mjs';
 import { HttpError, requireValue, publicUser, SESSION_IDLE_MS } from './auth.mjs';
 
-export function createAuthServer(auth, { origin, secure = true, trustProxy = false, photos = createPhotoService(), features = createFeatureStore(auth), workspace = createWorkspaceStore(auth), keys = createWorkspaceKeyStore(auth), aiProxy = createAiService(), aiRequests = createAiRequestStore(auth), places = createPlaceSearch() }) {
+// The password route still uses normal authentication and audit. An older client
+// with a trial employee session must not sync records or submit content for processing.
+function requireWorkspaceAccess(user) {
+  requireValue(user.org_id !== 'org-trial' || user.role !== 'MEMBER', 403, '員工試用只提供本頁示範。');
+}
+
+export function createAuthServer(auth, { origin, secure = true, trustProxy = false, trialFile, photos = createPhotoService(), features = createFeatureStore(auth), workspace = createWorkspaceStore(auth), keys = createWorkspaceKeyStore(auth), aiProxy = createAiService(), aiRequests = createAiRequestStore(auth), places = createPlaceSearch() }) {
+  const trial = trialFile && createTrial(auth, trialFile);
   requireValue(new URL(origin).origin === origin, 500, 'APP_ORIGIN 必須是完整 origin，不帶路徑或末尾斜線。');
   requireValue(!secure || origin.startsWith('https://'), 500, '安全 Cookie 需要 HTTPS APP_ORIGIN。');
   const cookieName = secure ? '__Host-atlas_session' : 'atlas_session';
   const cookie = (token, maxAge = 43200) => `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
   const send = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
-  const view = row => ({ user: publicUser(auth.userById(row.user_id)), csrf: row.csrf, expiresAt: row.expires_at });
+  const view = row => {
+    const user = auth.userById(row.user_id);
+    return { user: publicUser(user), rights: auth.permissions.forUser(user), csrf: row.csrf, expiresAt: row.expires_at };
+  };
   const link = token => `${origin}/#set-password=${token}`;
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -42,6 +55,7 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
         requireValue(session, 401, '請登入後繼續。');
         requireValue(req.headers['x-csrf-token'] === session.csrf, 403, '請求校驗失敗，請重新整理頁面。');
         const user = auth.assertSession(session);
+        requireWorkspaceAccess(user);
         if (photoRequest) {
           // Off unless an administrator turned it on: no photo leaves for Azure otherwise.
           requireValue(features.enabled('photoIntake'), 403, '照片回錄未開啟，請聯絡管理員。');
@@ -69,6 +83,11 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
       }
       // Only enable behind the bundled proxy, which overwrites this header.
       const ip = trustProxy ? String(req.headers['x-real-ip'] ?? req.socket.remoteAddress) : req.socket.remoteAddress;
+      if (trial && req.method === 'POST' && path === '/api/trial') {
+        const header = req.headers['cf-connecting-ip'];
+        const hint = trustProxy && typeof header === 'string' && isIP(header) ? header : ip;
+        return send(res, 200, trial(body, ip, hint));
+      }
       if (req.method === 'POST' && path === '/api/login') {
         const result = await auth.login(body.email, body.password, ip);
         res.setHeader('Set-Cookie', cookie(result.token)); return send(res, 200, view(result.row));
@@ -83,6 +102,9 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
       requireValue(row, 401, '請登入後繼續。');
       if (mutation) requireValue(req.headers['x-csrf-token'] === row.csrf, 403, '請求校驗失敗，請重新整理頁面。');
       const user = auth.assertSession(row);
+      if (path === '/api/workspace' || path.startsWith('/api/workspace/') || path === '/api/place-search') {
+        requireWorkspaceAccess(user);
+      }
       if (req.method === 'GET' && path === '/api/features') return send(res, 200, { features: features.all(user.org_id) });
       if (req.method === 'GET' && path === '/api/photos/status') return send(res, 200, { ...photos.status(), enabled: features.enabled('photoIntake') });
       /*
@@ -143,6 +165,7 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
         if (req.method === 'GET') return send(res, 200, { key: keys.get(user.org_id) ?? null });
         if (req.method === 'PUT') {
           auth.limit(`admin:${user.id}`, 30);
+          auth.permissions.check(user, 'manageKey');
           return send(res, 200, { key: keys.set(user, body) });
         }
       }
@@ -161,6 +184,7 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
         if (req.method === 'DELETE') {
           // Emptying the workspace empties the whole institution's copy, not one account's.
           requireValue(user.role === 'ADMIN', 403, '清空機構工作區需要管理員權限。');
+          auth.permissions.check(user, 'manageKey');
           return send(res, 200, workspace.remove(user));
         }
       }
@@ -179,14 +203,33 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
         await auth.changePassword(row, body.oldPassword, body.password);
         res.setHeader('Set-Cookie', cookie('', 0)); return send(res, 200, { ok: true });
       }
-      if (req.method === 'GET' && path === '/api/sessions') return send(res, 200, { sessions: auth.all('SELECT id,created_at,seen_at,expires_at FROM sessions WHERE user_id=? AND expires_at>? AND seen_at>? ORDER BY created_at DESC', user.id, Date.now(), Date.now() - SESSION_IDLE_MS).map(s => ({ ...s, current: s.id === row.id })) });
+      if (req.method === 'GET' && path === '/api/sessions') {
+        auth.permissions.check(user, 'devices');
+        return send(res, 200, { sessions: auth.all('SELECT id,created_at,seen_at,expires_at FROM sessions WHERE user_id=? AND expires_at>? AND seen_at>? ORDER BY created_at DESC', user.id, Date.now(), Date.now() - SESSION_IDLE_MS).map(s => ({ ...s, current: s.id === row.id })) });
+      }
       if (req.method === 'POST' && path === '/api/sessions/revoke-others') {
+        auth.permissions.check(user, 'revokeDevices');
         auth.transaction(() => { auth.run('DELETE FROM sessions WHERE user_id=? AND id<>?', user.id, row.id); auth.audit(user.id, 'other_sessions_revoked'); });
         return send(res, 200, { ok: true });
       }
       if (path.startsWith('/api/admin/')) {
         auth.assertSession(row, true);
-        if (req.method === 'GET' && path === '/api/admin/users') return send(res, 200, { users: auth.all('SELECT * FROM users WHERE org_id=? ORDER BY created_at,id', user.org_id).map(publicUser) });
+        if (req.method === 'PUT' && path === '/api/admin/role-permissions') {
+          auth.assertSession(row, 'platform');
+          auth.limit(`admin:${user.id}`, 30);
+          return send(res, 200, auth.permissions.update(user, body));
+        }
+        if (req.method === 'GET' && path === '/api/admin/users') {
+          auth.permissions.check(user, 'directory');
+          const { profiles } = auth.permissions.forUser(user);
+          const users = auth.all('SELECT * FROM users WHERE org_id=? ORDER BY created_at,id', user.org_id)
+            .filter(target => !hiddenTrialAdmin(user, target))
+            .map((target, index) => profiles ? publicUser(target) : {
+              id: 'row-' + index, name: target.id === user.id ? '本人' : (target.role === 'ADMIN' ? '管理員' : '成員') + ' ' + (index + 1),
+              role: target.role, disabled: !!target.disabled, pending: !target.password_hash,
+            });
+          return send(res, 200, { users });
+        }
         if (req.method === 'PUT' && path === '/api/admin/features') {
           // Where data goes is decided by whoever runs the site, so an institution's
           // administrator sees those switches but does not turn them. Its own AI assistant is
@@ -205,19 +248,39 @@ export function createAuthServer(auth, { origin, secure = true, trustProxy = fal
         if (req.method === 'GET' && path === '/api/admin/orgs') {
           auth.assertSession(row, 'platform');
           const switches = features.byOrg();
-          return send(res, 200, { orgs: listOrgs(auth).map(org => ({ ...org, features: switches[org.id] ?? {} })) });
+          return send(res, 200, { orgs: listOrgs(auth).map(org => ({
+            ...org, features: switches[org.id] ?? {},
+            policies: { ADMIN: auth.permissions.policy(org.id, 'ADMIN'), MEMBER: auth.permissions.policy(org.id, 'MEMBER') },
+          })) });
         }
-        if (req.method === 'GET' && path === '/api/admin/audit') return send(res, 200, { events: auth.all(`SELECT a.*,u.email AS actor_email,t.email AS target_email FROM audit a
-          LEFT JOIN users u ON u.id=a.actor LEFT JOIN users t ON t.id=a.target
-          WHERE u.org_id=? OR t.org_id=? OR a.target=? OR a.target LIKE '%@' || ? ORDER BY a.id DESC LIMIT 100`, user.org_id, user.org_id, user.org_id, user.org_id) });
+        if (req.method === 'GET' && path === '/api/admin/audit') {
+          auth.permissions.check(user, 'audit');
+          // A moved account or another organisation's platform operator can appear in a
+          // local event. Never disclose those identities across the organisation boundary.
+          const show = user.platform_admin || (user.org_id !== 'org-trial' && auth.permissions.forUser(user).profiles);
+          const events = auth.all(`SELECT a.id,a.time,a.action,
+            CASE WHEN u.org_id=? THEN u.email END AS actor_email,
+            CASE WHEN t.org_id=? THEN t.email END AS target_email,
+            CASE WHEN t.id IS NULL THEN a.target END AS target FROM audit a
+            LEFT JOIN users u ON u.id=a.actor LEFT JOIN users t ON t.id=a.target
+            WHERE u.org_id=? OR t.org_id=? OR a.target=? OR substr(a.target,-length(?)-1)='@' || ?
+            ORDER BY a.id DESC LIMIT 100`, ...Array(7).fill(user.org_id));
+          return send(res, 200, { events: show ? events : events.map(({ id, time, action }) => ({ id, time, action, anonymous: true })) });
+        }
         if (req.method === 'POST' && path === '/api/admin/users') {
           auth.limit(`admin:${user.id}`, 30);
+          auth.permissions.check(user, 'invite');
           const result = auth.createUser(body, user.id); return send(res, 201, { user: result.user, link: link(result.token) });
         }
         const match = path.match(/^\/api\/admin\/users\/([\w-]+)(\/reset)?$/);
-        if (match && req.method === 'PATCH' && !match[2]) return send(res, 200, { user: auth.updateUser(row, match[1], body) });
+        if (match && req.method === 'PATCH' && !match[2]) {
+          const { editRoles, changeStatus } = auth.permissions.forUser(user);
+          requireValue(editRoles || changeStatus, 403, '沒有修改帳號的權限。');
+          return send(res, 200, { user: auth.updateUser(row, match[1], body) });
+        }
         if (match && req.method === 'POST' && match[2]) {
           auth.limit(`admin:${user.id}`, 30);
+          auth.permissions.check(user, 'resetPasswords');
           const target = auth.userById(match[1]);
           requireValue(target && !target.disabled && target.org_id === user.org_id, 400, '帳號不存在或已停用。');
           auth.assertMayManage(user, target);

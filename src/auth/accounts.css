@@ -44,3 +44,15 @@
 /* The platform administrator's list of institutions, with each one's own sync switch. */
 .account-page .account-orgs__switch{display:flex;align-items:center;gap:8px;font-weight:500}
 .account-page .account-orgs__switch input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none}
+
+/* Platform-only account permissions. The same controls stack on a narrow phone. */
+.account-policy .policy-filters,.account-policy .policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:12px 20px;margin:16px 0}
+.account-page .account-policy .policy-grid label{display:flex;align-items:flex-start;gap:10px;border-top:1px solid #dce4e0;padding-top:12px;line-height:1.5;font-weight:500}
+.account-page .account-policy input[type=checkbox]{width:18px;min-height:0;height:18px;flex:none;margin:3px 0;accent-color:#17624e}
+.account-policy .is-locked,.account-policy small{color:#65766e}
+.account-policy .policy-note{padding:12px;background:#eef5ee;border-radius:var(--radius-sm)}
+.account-page .account-policy .policy-save{background:#1c5846;color:white}
+.account-page .account-policy button:disabled{cursor:default}
+.account-policy .account-actions{align-items:center}
+.account-page .account-anonymous table{min-width:0}
+.account-page .account-anonymous td,.account-page .account-anonymous th{white-space:normal;overflow-wrap:anywhere;padding:10px 6px}

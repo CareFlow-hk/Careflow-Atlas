@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, SESSION_IDLE_MS, setCsrf, type Session } from './api';
 import { pullWorkspace, setWorkspaceAccount } from '../app/store';
 import { AccountPanel } from './AccountPanel';
@@ -15,6 +15,8 @@ import './accounts.css';
  * Where this device's workspace lives. `local` until every condition for sync holds: the
  * switch is on, the institution has a key, and this device has unlocked it.
  */
+const MemberPreview = lazy(() => import('./MemberPreview'));
+const isTrialMember = (session: Session) => session.user.orgId === 'org-trial' && session.user.role === 'MEMBER';
 type Sync =
   | { mode: 'checking' }
   | { mode: 'local'; reason: 'off' | 'nokey' | 'error' }
@@ -80,7 +82,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
    */
   const accept = useCallback((next: Session) => {
     sessionRef.current = next;
-    setCsrf(next.csrf); setWorkspaceAccount(accountOf(next), undefined, cipher.current); setSession(next);
+    setCsrf(next.csrf); setSession(next);
+    if (isTrialMember(next)) return;
+    setWorkspaceAccount(accountOf(next), undefined, cipher.current);
     void api<{ features: FeatureSwitches }>('/features').then(value => setFeatures(value.features)).catch(() => setFeatures({}))
       .finally(() => setFeaturesLoaded(true));
   }, []);
@@ -98,7 +102,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     const current = sessionRef.current;
-    if (!userId || !featuresLoaded || !current) return;
+    if (!userId || !featuresLoaded || !current || isTrialMember(current)) return;
     if (!syncOn) { settle({ mode: 'local', reason: 'off' }); return; }
     let live = true;
     void (async () => {
@@ -189,6 +193,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     {grant ? <button className="account-text-button" onClick={() => { setGrant(''); setError(''); }}>返回登入</button> : <details><summary>忘記密碼或沒有帳號？</summary><p>請聯絡機構管理員核對身份，獲取一次性邀請或重設連結。管理員無法登入時，由 VPS 運維人員執行恢復命令。</p></details>}
     <p className="account-note">目前工作台僅用於合成資料示範。管理員開啟「跨裝置同步」、設定機構密語並在裝置解鎖後，伺服器確認的改動才可由同一機構成員在下次拉取時看到；住戶姓名、電話和記錄文字先在瀏覽器加密才存到伺服器。未開啟或未解鎖時，資料只留在這部裝置。這仍不是正式的業務資料庫。</p>
   </section></main>;
+  if (isTrialMember(session)) return <MemberPreview guide={1} logout={() => void logout()}>{children}</MemberPreview>;
   if (sync.mode === 'checking') return <main className="account-loading" role="status">正在確認同步設定…</main>;
   const admin = session.user.role === 'ADMIN';
   const scope = keyScope(session);
@@ -201,7 +206,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     {!settings && sync.mode === 'local' && sync.reason !== 'off' && <p className="workspace-unlock is-later" role="status">{sync.reason === 'error'
       ? '未能讀取機構密鑰，資料暫時只留在這部裝置。請稍後重新整理。'
       : admin ? '跨裝置同步已開啟，但尚未設定機構密語，資料只留在這部裝置。請到「設定」設定機構密語。' : '管理員尚未設定機構密語，資料暫時只留在這部裝置，不會同步給同事。'}</p>}
-    {settings ? <AccountPanel session={session} features={features} onFeaturesChanged={setFeatures} onKeyChanged={() => setSyncRound(round => round + 1)} onClose={() => setSettings(false)} onSignedOut={signedOut} advanced={<WorkspaceAdvancedSettings role={session.user.role} />} />
+    {settings ? <AccountPanel key={session.user.id + JSON.stringify(session.rights)} session={session} features={features} onFeaturesChanged={setFeatures} onKeyChanged={() => setSyncRound(round => round + 1)} onClose={() => setSettings(false)} onSignedOut={signedOut} advanced={<WorkspaceAdvancedSettings role={session.rights?.manageKey ? session.user.role : 'MEMBER'} />} />
       // Keyed on where the workspace lives, so switching to the shared copy loads it afresh.
       : <div key={`${session.user.id}:${sync.mode === 'on' ? sync.key.keyId : 'local'}`} className="authenticated-workspace">{children}</div>}
   </div></AccountContext.Provider></DeviceLocationProvider>;

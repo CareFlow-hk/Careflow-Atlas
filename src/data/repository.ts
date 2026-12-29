@@ -7,6 +7,14 @@ export class PersistenceError extends Error {
   constructor(message: string, public readonly cause?: unknown) { super(message); this.name = 'PersistenceError'; }
 }
 export interface PersistenceAdapter { read(key: string): string | null; write(key: string, value: string): void; remove?(key: string): void; }
+// A fresh instance per preview. Ending the preview drops all references, including options.
+export class MemoryPersistenceAdapter implements PersistenceAdapter {
+  private readonly data = new Map<string, string>();
+  read(key: string) { return this.data.get(key) ?? null; }
+  write(key: string, value: string) { this.data.set(key, value); }
+  remove(key: string) { this.data.delete(key); }
+}
+
 export class LocalStoragePersistenceAdapter implements PersistenceAdapter {
   constructor(private readonly storage?: Storage) {}
   read(key: string): string | null {

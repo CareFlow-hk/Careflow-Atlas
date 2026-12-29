@@ -12,7 +12,7 @@ function browserStorage(): Storage | undefined {
 }
 
 /** Only the two preferences are persisted; a position fix never enters this repository. */
-export function readDeviceLocationPrefs(accountId: string, storage: Storage | undefined = browserStorage()): { prefs: DeviceLocationPrefs; persistent: boolean } {
+export function readDeviceLocationPrefs(accountId: string, storage: Storage | null | undefined = browserStorage()): { prefs: DeviceLocationPrefs; persistent: boolean } {
   if (!storage) return { prefs: { ...DEFAULT_DEVICE_LOCATION_PREFS }, persistent: false };
   let raw: string | null;
   try { raw = storage.getItem(deviceLocationPrefsKey(accountId)); }
@@ -25,7 +25,7 @@ export function readDeviceLocationPrefs(accountId: string, storage: Storage | un
   } catch { return { prefs: { ...DEFAULT_DEVICE_LOCATION_PREFS }, persistent: true }; }
 }
 
-export function writeDeviceLocationPrefs(accountId: string, prefs: DeviceLocationPrefs, storage: Storage | undefined = browserStorage()): boolean {
+export function writeDeviceLocationPrefs(accountId: string, prefs: DeviceLocationPrefs, storage: Storage | null | undefined = browserStorage()): boolean {
   if (!storage) return false;
   try { storage.setItem(deviceLocationPrefsKey(accountId), JSON.stringify(prefs)); return true; }
   catch { return false; }

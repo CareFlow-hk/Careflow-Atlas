@@ -6,6 +6,7 @@ interface MobileSheetProps {
   snap: MobileSheetSnap;
   onSnapChange: (snap: MobileSheetSnap) => void;
   title: string;
+  temporary?: boolean;
   hasSelection: boolean;
   list: ReactNode;
   detail?: ReactNode;
@@ -17,7 +18,7 @@ interface MobileSheetProps {
  * One map companion, not several competing drawers. All three panes stay mounted so changing
  * height or temporarily hiding the editor cannot throw away a draft or a list's scroll offset.
  */
-export function MobileSheet({ snap, onSnapChange, title, hasSelection, list, detail, editor, toast }: MobileSheetProps) {
+export function MobileSheet({ temporary, snap, onSnapChange, title, hasSelection, list, detail, editor, toast }: MobileSheetProps) {
   const gesture = useRef({ id: -1, startY: 0, lastY: 0, time: 0, snap, moved: false });
   const [dragOffset, setDragOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -74,7 +75,7 @@ export function MobileSheet({ snap, onSnapChange, title, hasSelection, list, det
       }}
     >
       <span className="cf-mobile-sheet__grip" aria-hidden="true" />
-      <span className="cf-mobile-sheet__title"><strong>{title}</strong><small>{editing && snap === 'collapsed' ? '草稿保留在這部裝置' : snap === 'collapsed' ? '點按或向上滑動' : '上下滑動調整面板'}</small></span>
+      <span className="cf-mobile-sheet__title"><strong>{title}</strong><small>{editing && snap === 'collapsed' ? (temporary ? '草稿只在本頁保留' : '草稿保留在這部裝置') : snap === 'collapsed' ? '點按或向上滑動' : '上下滑動調整面板'}</small></span>
       {snap === 'expanded' ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
     </button>
     {toast && <div className="cf-mobile-sheet__notice">{toast}</div>}

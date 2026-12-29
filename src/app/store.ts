@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { canWithdrawObservation, recordFollowUpEvent, tagNode, withdrawObservation, type FollowUpEventAction, type NodeTag, type Operator, type OutreachSnapshot, type SaveObservationInput } from '../domain/types';
 import { createRecordId } from './recordId';
 import type { CustomOptions } from '../domain/optionPrefs';
-import { LocalStoragePersistenceAdapter, OutreachRepository, PersistenceError } from '../data/repository';
+import { LocalStoragePersistenceAdapter, MemoryPersistenceAdapter, OutreachRepository, PersistenceError, type PersistenceAdapter } from '../data/repository';
 import { ApiError } from '../auth/api';
 import { RemoteWorkspaceRepository } from '../data/remoteWorkspaceRepository';
 import { WorkspaceKeyError, type WorkspaceCipher } from '../data/workspaceCipher';
@@ -15,7 +15,8 @@ import { blankSnapshot } from '../data/blankSnapshot';
 import { applyStructureChange, removesStructure, setNoSubdivision, type LocationProposal, type StructureChange } from '../domain/structure';
 import { appendPhotoPages, type PhotoPage } from '../photos/model';
 
-const adapter = new LocalStoragePersistenceAdapter();
+const disk = new LocalStoragePersistenceAdapter();
+let adapter: PersistenceAdapter = disk;
 let repository = new OutreachRepository(adapter);
 let baseRepository = new OutreachRepository(adapter, 'careflow-field-outreach.base');
 let prefsRepository = new OptionPrefsRepository(adapter);
@@ -40,7 +41,7 @@ let confirmed = '';
 /** The JSON both sides last agreed on; written once to remember the common ancestor. */
 let savedBase = '';
 /** The signed-in account as the workspace needs it: who acts, and which institution it serves. */
-export interface WorkspaceAccount { id: string; name: string; role?: 'ADMIN' | 'MEMBER'; orgId?: string }
+export interface WorkspaceAccount { id: string; name: string; role?: 'ADMIN' | 'MEMBER'; orgId?: string; preview?: boolean }
 /**
  * Demo caches only. Never adopt the pre-authentication shared cache.
  * `cipher` is passed only by the session gate, after the server has confirmed a session,
@@ -52,13 +53,16 @@ export interface WorkspaceAccount { id: string; name: string; role?: 'ADMIN' | '
  * server copy comes back. Without an institution (tests, demo) the key stays per account.
  */
 export function setWorkspaceAccount(account?: string | WorkspaceAccount, name?: string, cipher?: WorkspaceCipher) {
+  const preview = typeof account === 'object' && account?.preview === true;
+  if (preview && (cipher || account.orgId || account.role !== 'MEMBER')) throw new Error('匿名試用不能使用機構工作區。');
   const id = typeof account === 'string' ? account : account?.id;
   const fullName = typeof account === 'string' ? name : account?.name;
   const role = typeof account === 'object' ? account?.role : undefined;
   const orgId = typeof account === 'object' ? account?.orgId : undefined;
   // The operator travels with the account so a closed task names who closed it.
   useWorkspace.setState({ operator: id ? { accountId: id, name: fullName ?? id } : undefined, role, orgId });
-  if (id === accountId && cipher === workspaceCipher && orgId === workspaceOrgId) return;
+  if (id === accountId && cipher === workspaceCipher && orgId === workspaceOrgId && preview === (adapter !== disk)) return;
+  adapter = preview ? new MemoryPersistenceAdapter() : disk;
   workspaceGeneration += 1;
   accountId = id;
   workspaceOrgId = orgId;
