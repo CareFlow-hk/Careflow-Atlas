@@ -1,119 +1,66 @@
-import type { TourReading, TourStepId } from './memberTourSteps';
+/*
+ * 员工导览的全部文案（繁体，给同事看）。逐字取自 docs/TRIAL_MEMBER_HANDOFF.md
+ * 「建议的逐屏脚本」的「功能说明」「下一步提示」两列，28 屏一屏两句；
+ * 第 28 屏的第一句在文档里本身就是三句，照录不改。
+ * 屏幕标题与章节名是导览自己加的导航文字，不属于文档文案。
+ */
+import { sourceLabels } from '../domain/presentation';
 
-interface TourStepCopy { title: string; hint: string[]; phone?: string[] }
-export const TOUR_COPY: Record<TourStepId, TourStepCopy> = {
-  workbench: {
-    title: '紙本與 Excel',
-    hint: ['點左上角的「西營盤」展開清單。先看看外出前如何準備紙本，回來怎樣核對 Excel。'],
-    phone: ['點一下底部的「搜尋／大廈清單」，或向上滑動。先看看外展前後用到的表格。'],
-  },
-  addManual: {
-    title: '手動新增大廈',
-    hint: ['點地圖右邊的「＋」圖釘，再點選空白位置。滑鼠右鍵也可選點。'],
-    phone: ['點地圖右邊的「＋」圖釘，再輕觸空白位置放置大廈。'],
-  },
-  addSearch: {
-    title: '搜尋新增大廈',
-    hint: ['再點「＋」圖釘。這次用虛構地址找位置，試試「硯星樓」。也可跳過，用剛才的大廈繼續。'],
-    phone: ['再點「＋」圖釘，試用地址搜尋。也可跳過，用剛才的大廈繼續。'],
-  },
-  structure: { title: '編輯大廈結構', hint: ['點「編輯結構」，為剛新增的大廈建立樓層和單位。'] },
-  split: { title: '分拆單位', hint: ['在樓層表點一個未分間的單位格，再設定劏房間數。'] },
-  record: { title: '記錄今次結果', hint: ['核對分間名稱，再按「記錄今次結果」。接下來可逐欄試填一筆探訪。'] },
-  findTask: { title: '回找跟進任務', hint: ['在清單選「待跟進」。可以用大廈名稱、跟進行動或負責人搜尋。'] },
-  settings: { title: '帳號與設定', hint: ['點右上角的帳號，再選「設定」。可在這裏查看定位、重看導覽和了解管理員功能。'] },
-  finish: { title: '試用小結', hint: ['重新整理或結束試用就會重置本頁資料。若想試用管理員功能或開啟更多功能，請與 CareFlow 項目組聯絡。'] },
-};
+export interface TourScreenCopy {
+  /** 这一屏的功能说明。 */
+  feature: string;
+  /** 按「繼續」以后会看到什么。 */
+  next: string;
+}
+
+export const TOUR_SCREEN_COPY: readonly TourScreenCopy[] = [
+  { feature: '「紙本與 Excel」把外出前的紙本和回中心後的回錄連在一起。', next: '按「繼續」查看一幢大廈的紙本。' },
+  { feature: '一幢大廈一張表。上方可轉換大廈，紙本編號和行號方便日後核對。', next: '按「繼續」放大表格，不會真的列印。' },
+  { feature: '每行記一個位置。把觀察、居民原話和跟進分開寫，未知時間可留空。', next: '按「繼續」返回工作台，看看匯出功能。' },
+  { feature: '「匯出目前 Excel」可帶走現有資料，供同事回錄。', next: '按「繼續」查看如何選檔，今次不會下載。' },
+  { feature: '平日可選擇填好的工作簿。今次用「重新載入示範資料」代替私人檔案。', next: '按「繼續」預覽內置樣表。' },
+  { feature: '核對頁會列出新增、重複和有問題的資料。選錯可換檔，通過檢查後才可確認合併。', next: '按「繼續」關閉預覽，返回地圖，不會合併。' },
+  { feature: '右邊的新增圖釘可在地圖選位置。輪廓重疊時要另選位置。', next: '按「繼續」看示範樓的位置和輪廓。' },
+  { feature: '可調整輪廓、填樓名和地址。這次示範新增「晴日示範樓」。', next: '按「繼續」看新增結果和另一種找樓方法。' },
+  { feature: '新增時可按地址找新位置，清單搜尋則只找已建的大廈。', next: '按「繼續」搜尋「硯星樓」，比較兩個門牌。' },
+  { feature: '同名可以有不同地址。今次選「虛構街 3 號」，核對位置後才新增。', next: '按「繼續」打開這幢樓的詳情。' },
+  { feature: '「編輯結構」可建立樓層和單位。今次示範兩層，每層兩戶。', next: '按「繼續」查看樓層表。' },
+  { feature: '每行代表一層，每格代表一戶。把 2 樓 A 室分為兩間，舊記錄仍屬原單位。', next: '按「繼續」查看分間並選取 A1 室。' },
+  { feature: '「記錄今次結果」會把探訪記在選中的位置。先核對硯星樓、2 樓和 A1 室。', next: '按「繼續」看今次的接觸結果。' },
+  { feature: '「覆蓋狀態」記錄有沒有完成探訪，會影響單位顏色和進度。示例為「已完成探訪」。', next: '按「繼續」看住房判斷。' },
+  { feature: '「住房判斷」說明現場所見，完成探訪本身不能證明住房狀況。示例為「已確認」。', next: '按「繼續」看判斷的來源。' },
+  { feature: `「資料來源」區分親眼觀察和他人轉述。示例為「${sourceLabels.STAFF_OBSERVATION}」。`, next: '按「繼續」查看探訪日期和時間。' },
+  { feature: '日期填實際到訪日，時間不確定可留空。這筆示例只記日期。', next: '按「繼續」查看記錄內容和依據。' },
+  { feature: '記錄內容可寫「已留低單張」。「更多」內的依據可補充觀察到的線索，推測要分開。', next: '按「繼續」看怎樣建立待辦。' },
+  { feature: '需要再訪才填「跟進行動」。這次填「再訪派單張」，稍後可按這句話找回任務。', next: '按「繼續」查看限期。' },
+  { feature: '已約定日期才填「限期」。今次未定日子，保留空白。', next: '按「繼續」展開「更多跟進資料」。' },
+  { feature: '類別幫助團隊分工。這次選「一般跟進」，由「示範員工 A」接手。', next: '按「繼續」看怎樣保留對方的說法。' },
+  { feature: '「下星期午後方便」只是一個時段。原話可以保留，不會自動變成確定日期。', next: '按「繼續」核對並查看示範儲存結果。' },
+  { feature: '這間房現在有一筆示範記錄和一項待跟進。資料只在本次示範顯示。', next: '按「繼續」回到清單，打開「待跟進」。' },
+  { feature: '搜尋「硯星樓」可先縮小範圍，查看這幢樓的待辦。', next: '按「繼續」改用行動關鍵字搜尋。' },
+  { feature: '搜尋「再訪派單張」可找到剛才的行動，亦可按負責人搜尋。', next: '按「繼續」打開結果，核對原來的分間。' },
+  { feature: '任務指向硯星樓 2 樓 A1 室，負責人是示範員工 A，限期仍未確定。', next: '按「繼續」清除篩選並查看右上角帳號選單。' },
+  { feature: '「設定」可查看定位狀態、重看導覽或結束試用。定位預設關閉。', next: '按「繼續」了解管理員能做甚麼。' },
+  { feature: '員工可記錄探訪及跟進事項。管理員可管理團隊及查看進度。若想試用管理員功能或開啟更多功能，請與 CareFlow 項目組聯絡。', next: '按「繼續」結束導覽，回到工作台自由探索。' },
+];
+
+export const TOUR_SCREEN_COUNT = TOUR_SCREEN_COPY.length;
 
 export const TOUR_LABELS = {
-  guide: '員工試用導覽',
-  step: (index: number, total: number) => `第 ${index + 1} 步 · 共 ${total} 步`,
-  back: '上一步', skip: '跳過', collapse: '收起', rows: '清單', hideRows: '收起清單',
-  keepExploring: '繼續探索', replay: '重看導覽', endTrial: '結束試用', reopen: '繼續導覽',
+  /** 唯一的前进动作；每屏都叫这个名字，位置不变。 */
+  continue: '繼續 →',
+  back: '上一步',
+  exit: '退出導覽',
+  explore: '自由探索',
+  infoTag: '功能介紹',
+  demoTag: '示範操作',
+  retry: '重試',
+  preparing: '正在準備畫面…',
+  failed: '畫面未能準備好，請按「重試」。',
+  region: '員工導覽',
 } as const;
 
-export const TOUR_NOTES = {
-  editorLocked: '先儲存或關閉表單，草稿會留在本頁。',
-  noTarget: '未有練習大廈。按「上一步」回到新增大廈，或跳至跟進練習。',
-  noRoom: '按「上一步」回到分拆單位，選一間劏房後再記錄。',
-};
-
-export type Cue = { selector: string; detail: string };
-
-/** Only choose the next hint. Completion always comes from the workspace. */
-export function instruction(key: TourStepId, r: TourReading, has: (selector: string) => boolean): Cue {
-  const { facts, progress, target } = r;
-  const mobile = !facts.floating;
-  const copy = TOUR_COPY[key];
-  const hint = (mobile && copy.phone ? copy.phone : copy.hint)[0];
-  const point = (selector: string, detail = hint) => ({ selector, detail });
-  const attribute = (value: string) => typeof CSS !== 'undefined' ? CSS.escape(value) : value.replace(/["\\]/g, '\\$&');
-  const back = '[aria-label="返回地圖"]';
-  const drawer = '.cf-mobile-sheet__handle';
-  const collapsed = mobile && facts.sheetSnap === 'collapsed';
-  const list = mobile ? !collapsed : facts.finderOpen;
-  const overview = () => point(back, '先點大廈名稱旁的返回箭嘴，回到街區清單。');
-  if (r.done && !progress.armed) return point('', '這部分已完成，可直接繼續，毋須再新增資料。');
-  if (facts.settingsOpen && key !== 'finish' && key !== 'settings') return point('.trial-settings header button', '點「返回工作台」，繼續剛才的練習。');
-  if (facts.editorOpen) return point(drawer, TOUR_NOTES.editorLocked);
-  if (key === 'workbench') {
-    if (facts.selectedBuildingId) return overview();
-    if (!list) return point(mobile ? drawer : '.finder-bar');
-    return point('.sidebar-footer button', '點清單底部的「紙本與 Excel」。內有虛構樣表，毋須上載你的檔案。');
-  }
-  if (key === 'addManual' || key === 'addSearch') {
-    if (facts.selectedBuildingId) return overview();
-    if (!has('.add-building')) return point('[aria-label="在地圖上新增大廈"]');
-    if (has('.add-building__results button')) return point('.add-building__results button', '點選一個搜尋結果，看看地圖位置和自動填入的地址。');
-    if (has('.add-building__grid')) {
-      if (has('.add-building .is-primary:disabled')) return point('.add-building .is-problem', '先檢查輪廓。若和現有大廈重疊，請在地圖另選一點，或搜尋另一個地址。');
-      return point('.add-building__grid', '檢查輪廓和樓名，例如「晴日樓」。地址可留空，確認後按「新增大廈」。');
-    }
-    if (key === 'addSearch') return point('.add-building__search', '輸入「硯星樓」或「虛構街 3 號」，再按「搜尋」。這裏找新位置，清單只找已建大廈。');
-    return point('', '點地圖上一處沒有大廈標記的空位，放置虛構大廈。可以拖動地圖再選點。');
-  }
-  if (key === 'structure' || key === 'split' || key === 'record') {
-    if (!target) return point('', TOUR_NOTES.noTarget);
-    if (facts.selectedBuildingId !== target.id) {
-      if (facts.selectedBuildingId) return overview();
-      return point(list ? '.building-search' : mobile ? drawer : '.finder-bar', `請在清單搜尋並打開「${target.name}」，回到你的練習大廈。`);
-    }
-    if (collapsed) return point(drawer, '向上滑動底部面板，查看這幢大廈。');
-    const edit = '.cf-structure-toggle';
-    const editing = has('.cf-structure-toggle.is-active');
-    if (key === 'structure') {
-      if (!editing) return point(edit);
-      return point('.cf-structure__row', '試填新增 2 層、每層 2 個單位，按「新增樓層」。每行代表一層，每格是一戶。');
-    }
-    if (key === 'split') {
-      if (!r.floors) return point(edit, '這幢大廈尚未有樓層。按「上一步」先建立樓層和單位。');
-      if (!r.rooms.length && !editing) return point(edit, '點「編輯結構」再選一戶分間。');
-      if (!r.rooms.length && has('.cf-room-split')) return point('.cf-room-split form', '保留 2 間，按旁邊的「建立」。分拆前的記錄會留在原單位，每間劏房可獨立記錄。');
-      if (!r.rooms.length) return point('button.cf-cell');
-      if (editing) return point(edit, '看到分成兩格的單位了嗎？現在按「完成」退出編輯。');
-      return point('.cf-cell-split button', '點分拆後的其中一個小格，選擇今次探訪的劏房。');
-    }
-    if (editing) return point(edit, '先按「完成」退出編輯。');
-    if (!progress.roomId) return point('', TOUR_NOTES.noRoom);
-    if (progress.roomId !== facts.selectedUnitId) {
-      const room = r.rooms.find(item => item.id === progress.roomId);
-      return point(room ? `[data-practice-unit="${attribute(room.id)}"]` : '.cf-cell-split button', `請點回「${room?.label ?? '剛才的分間'}」再記錄。`);
-    }
-    return point('.cf-record-action button');
-  }
-  if (key === 'findTask') {
-    if (!r.task) return point('', '目前沒有待跟進事項，可以繼續。');
-    if (facts.selectedBuildingId && progress.taskOpened) return point(back, '已找回跟進。核對行動、負責人和限期，再點大廈名稱旁的返回箭嘴。');
-    if (facts.selectedBuildingId) return overview();
-    if (!list) return point(mobile ? drawer : '.finder-bar', '展開大廈清單，找回跟進任務。');
-    if (progress.taskOpened) {
-      if (facts.query) return point('.search-clear', '已找到任務。點搜尋欄的「×」清空關鍵字。');
-      return point('.workspace-tabs button:first-child', '點「大廈」返回完整清單。');
-    }
-    if (facts.filter !== 'FOLLOWUP') return point('.workspace-tabs button:nth-child(2)');
-    if (r.taskFoundNow) return point(`[data-task="${attribute(r.task.observationId)}"]`, '點這項跟進，回到探訪位置。核對行動、負責人和限期。');
-    return point('.building-search', `${r.task.practice ? '試找回剛才的行動' : '可用現有示範任務練習'}。在搜尋欄輸入「${r.task.action.slice(0, 14)}」。`);
-  }
-  if (key === 'settings') return has('.account-menu[open]') ? point('.account-menu .open-settings', '點「設定」，查看定位與管理員試用說明。') : point('.account-menu summary');
-  return point('');
+/** 进度文字，例如「1 / 6 章 · 第 2 步」。 */
+export function tourProgressLabel(chapter: number, chapters: number, step: number): string {
+  return `${chapter} / ${chapters} 章 · 第 ${step} 步`;
 }

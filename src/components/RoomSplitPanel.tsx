@@ -61,7 +61,7 @@ export interface RoomSplitPanelProps {
 }
 
 /**
- * How many 劏房 rooms one unit is divided into, set in place under 新增樓層 rather than in a
+ * How many 劏房 rooms one unit is divided into, set in place beside 新增樓層 rather than in a
  * dialog of its own — the number is a property of the unit, and the unit is already on screen.
  * 1 merges the rooms back, which is the only way a room is removed.
  */
@@ -81,7 +81,9 @@ export function RoomSplitPanel({ snapshot, unitId, onStructureChange, onClose, c
         <div><span className="cf-caps">Split · 新增劏房</span><h4>{unit.label}</h4></div>
         <button type="button" onClick={onClose} aria-label="收起新增劏房"><X size={15} /></button>
       </header>
-      <form onSubmit={event => {
+      {/* Pinned above the structure panel's fixed action bar (see StructureBar), so the 分間
+          button is never the thing the bar covers when the panel is scrolled. */}
+      <form className="cf-room-split__form" onSubmit={event => {
         event.preventDefault();
         const refused = onStructureChange({ kind: "split", unitId: unit.id, rooms: count });
         setProblem(refused);

@@ -12,6 +12,7 @@ import { addressFromTab, buildingInput, fillFromPlace, seedRing, shapeNote, type
 import { suggestNearbyAddress, type KnownBuilding } from './nearbyAddress';
 import { nearbyBuilding, type PlaceResult } from './placeSearch';
 import { CLOSED, searchBox, showsNothing } from './searchBox';
+import { DEMO_PLACES, searchDemoPlaces } from './demoPlaces';
 import { useFootprintShape } from './useFootprintShape';
 import { formatDeviceDistance, rankPlacesByProximity, usableDeviceFix, type DeviceFix } from '../domain/deviceLocation';
 
@@ -21,8 +22,7 @@ interface Props {
   neighbours?: readonly KnownBuilding[];
   buildings: readonly SpatialBuilding[];
   onSelectBuilding: (id: string) => void;
-  demo?: boolean;
-  onAdd: (input: NewBuildingInput, source: 'map' | 'search') => { error: string; field: string } | undefined;
+  onAdd: (input: NewBuildingInput) => { error: string; field: string } | undefined;
   onCancel: () => void;
   find?: (p: { lng: number; lat: number }) => Promise<FootprintMatch>;
   /**
@@ -34,22 +34,42 @@ interface Props {
   searchPlaceholder?: string;
   /** A device-only fix, sampled once when each search returns; never sent to the address service. */
   deviceLocation?: DeviceFix;
+  /** 導覽草稿：只預填欄位，不會自己儲存或新增。 */
+  tourDraft?: TourAddDraft;
 }
+
+/**
+ * 導覽代理預備好的草稿。`query` 有值時，面板用內置候選（`demoPlaces`）跑一次本地搜尋：
+ * 不聯網、不自動儲存、不自動新增，結果照平常的搜尋結果列出來由人選。
+ * `point` 有值時，面板開著就照這個坐標手動選一次點（等同右鍵）；`candidateId` 有值時，
+ * 搜尋結果裏預選這個候選（等同選了它）。兩者都不聯網、不自動儲存、不自動新增。
+ */
+export interface TourAddDraft {
+  name?: string; address?: string; query?: string;
+  /** 手動選點的坐標（等同在該處按右鍵）：不查底圖輪廓、不自動儲存、不自動新增。 */
+  point?: { lng: number; lat: number };
+  /** 預選這個候選（等同選了它）：填樓名／地址並把選點移到候選位置，不查底圖輪廓。 */
+  candidateId?: string;
+}
+
 const SOURCE = 'add-preview', LAYERS = ['add-preview-point'];
+/** The picked-place form lives inside the scrolling body, so its submit button in the fixed bar names it. */
+const FORM_ID = 'add-building-form';
 const C = footprintEditorColors;
 /** No spot picked yet, so the editor has nothing to measure from; it stays switched off. */
 const NOWHERE: Origin = { lng: 0, lat: 0 };
 
 /** Pick a spot on the flat map — left-click for a mapped building, right-click for a new one — then name it and shape it. */
-export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onSelectBuilding, onAdd, onCancel, find = findOsmFootprint, search, searchPlaceholder, deviceLocation }: Props) {
+export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding, onAdd, onCancel, find = findOsmFootprint, search, searchPlaceholder, deviceLocation, tourDraft }: Props) {
   const [picked, setPicked] = useState<Picked>();
-  const [form, setForm] = useState<AddBuildingForm>({ name: '', address: '' });
+  // 導覽草稿在第一次渲染就填好（預填，不是代填：人改過之後只有草稿本身再變才覆蓋）。
+  const [form, setForm] = useState<AddBuildingForm>(() => ({ name: tourDraft?.name ?? '', address: tourDraft?.address ?? '' }));
   const [problem, setProblem] = useState<{ text: string; field?: string }>();
   const [drawn, setDrawn] = useState<number[][]>();
   /** Why the outline would not take the last shape edit, in the editor's words. */
   const [shapeRefusal, setShapeRefusal] = useState<string>();
   // The whole search box in one place, so 「找不到」 cannot outlive the search it was about.
-  const [box, send] = useReducer(searchBox, CLOSED);
+  const [box, send] = useReducer(searchBox, undefined, () => (tourDraft?.query ? { ...CLOSED, query: tourDraft.query } : CLOSED));
   /** The spot came from a search result, so only that pick raises 「可能重複」. */
   const [chosenBySearch, setChosenBySearch] = useState(false);
   const searchTicket = useRef(0);
@@ -58,6 +78,28 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
   const pickCount = useRef(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  /** The draft query whose local search has already run; the same words never search twice. */
+  const draftedQuery = useRef('');
+
+  // 草稿只預填欄位：面板開著時草稿改變才再套一次，草稿沒填的欄位不蓋掉已輸入的字。
+  useEffect(() => {
+    const name = tourDraft?.name, address = tourDraft?.address;
+    if (!name && !address) return;
+    setForm(current => (current.name === (name || current.name) && current.address === (address || current.address)
+      ? current : { name: name || current.name, address: address || current.address }));
+  }, [tourDraft?.name, tourDraft?.address]);
+
+  // 草稿帶查詢詞時，只用內置候選跑一次本地搜尋：不聯網、不自動儲存、不自動新增。
+  useEffect(() => {
+    const words = tourDraft?.query?.trim() ?? '';
+    if (words.length < 2 || words === draftedQuery.current) return;
+    draftedQuery.current = words;
+    const ticket = ++searchTicket.current;
+    const found = searchDemoPlaces(DEMO_PLACES, words);
+    send({ kind: 'asked', requestId: ticket });
+    send({ kind: 'found', requestId: ticket, results: rankPlacesByProximity(found, locationRef.current), originalResults: found });
+  }, [tourDraft?.query]);
 
   // The outline is a draft like the name: picked from the basemap, then dragged into shape here
   // rather than in a second mode, and handed over with the rest of the form.
@@ -98,8 +140,12 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
   const pickAt = useCallback((point: { lng: number; lat: number }, manual: boolean) => {
     const ticket = ++pickCount.current;
     setPicked({ point, ...(manual ? { manual: true } : {}) }); setDrawn(undefined); setShapeRefusal(undefined); setProblem(undefined);
-    // Keep the picked building clear of this panel, which sits at the bottom of the map.
-    map.easeTo({ center: [point.lng, point.lat], offset: [0, -Math.min(170, map.getCanvas().clientHeight * .22)], duration: 450 });
+    // Keep the picked building clear of this panel, which sits at the bottom of the map: the spot
+    // lands in the middle of the part of the map the panel leaves uncovered.
+    const canvas = map.getCanvas();
+    const canvasBox = canvas.getBoundingClientRect();
+    const covered = Math.max(0, canvasBox.bottom - (panelRef.current?.getBoundingClientRect().top ?? canvasBox.bottom));
+    map.easeTo({ center: [point.lng, point.lat], offset: [0, -Math.round(Math.min(covered / 2, canvas.clientHeight * .45))], duration: 450 });
     if (manual) return;
     find(point).then(match => { if (ticket === pickCount.current) setPicked({ point, match }); },
       () => { if (ticket === pickCount.current) setPicked({ point, match: { kind: 'none', reason: '地圖資料未能連接' } }); });
@@ -112,19 +158,42 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
       setChosenBySearch(false);
       pickAt({ lng: e.lngLat.lng, lat: e.lngLat.lat }, manual);
     };
-    const click = (e: MapMouseEvent) => place(e, demo);
+    const click = (e: MapMouseEvent) => place(e, false);
     const contextmenu = (e: MapMouseEvent) => place(e, true);
     map.on('click', click);
     map.on('contextmenu', contextmenu);
     return () => { map.off('click', click); map.off('contextmenu', contextmenu); };
-  }, [map, pickAt, onShape, demo]);
+  }, [map, pickAt, onShape]);
+
+  // 草稿帶坐標時，面板開著就照這個坐標手動選一次點（等同在該處按右鍵）：
+  // 不查底圖輪廓、不自動儲存、不自動新增；同一個坐標只套一次。
+  const draftedPoint = useRef('');
+  useEffect(() => {
+    const point = tourDraft?.point;
+    if (!point) return;
+    const key = `${point.lng},${point.lat}`;
+    if (key === draftedPoint.current) return;
+    draftedPoint.current = key;
+    pickAt(point, true);
+  }, [tourDraft?.point, pickAt]);
+
+  // 草稿指定候選時，結果一列出來就預選它（等同選了它）：填樓名／地址、收起結果列表、
+  // 把選點移到候選位置。選點照手動選點做（不聯網查底圖輪廓），面板顯示的是「手動新增」那一句。
+  const draftedCandidate = useRef('');
+  useEffect(() => {
+    const id = tourDraft?.candidateId;
+    if (!id || id === draftedCandidate.current) return;
+    const result = box.results.find(item => item.id === id);
+    if (!result) return;
+    draftedCandidate.current = id;
+    send({ kind: 'chosen' });
+    setChosenBySearch(true);
+    setForm(current => fillFromPlace(current, result));
+    pickAt({ lng: result.lng, lat: result.lat }, true);
+  }, [tourDraft?.candidateId, box.results, pickAt]);
 
   const first = !!picked && pickCount.current === 1;
-  useEffect(() => {
-    // Leave room to reposition a trial outline on touch screens. Bringing up
-    // the keyboard automatically can cover both the map and its controls.
-    if (first && !(demo && window.matchMedia('(max-width: 760px)').matches)) nameRef.current?.focus();
-  }, [first, demo]);
+  useEffect(() => { if (first) nameRef.current?.focus(); }, [first]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', key);
@@ -170,7 +239,7 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
   const choosePlace = (result: PlaceResult) => {
     send({ kind: 'chosen' }); setChosenBySearch(true);
     setForm(current => fillFromPlace(current, result));
-    pickAt({ lng: result.lng, lat: result.lat }, demo);
+    pickAt({ lng: result.lng, lat: result.lat }, false);
   };
 
   // A searched name can point at a building the atlas already has; saying so is a warning with
@@ -188,18 +257,17 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!picked || (!picked.manual && !picked.match) || shape.problem || collisions.length) return;
-    const refused = onAdd(buildingInput(form, picked, outline ? { ring: outline, edited } : undefined), chosenBySearch ? 'search' : 'map');
+    const refused = onAdd(buildingInput(form, picked, outline ? { ring: outline, edited } : undefined));
     setProblem(refused ? { text: refused.error, field: refused.field } : undefined);
   };
-  const note = picked ? demo
-    ? { text: '已放置示範輪廓。可拖動邊線或頂點調整形狀。', check: false }
-    : shapeNote(picked) : undefined;
+  const note = picked ? shapeNote(picked) : undefined;
   // Where 用地圖形狀 can put the outline back, when the basemap had one to offer.
   const matched = picked && !picked.manual && picked.match && picked.match.kind !== 'none' ? picked.match.ring : undefined;
   const field = (name: keyof typeof form) => ({ value: form[name], 'aria-invalid': problem?.field === name || undefined, onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [name]: e.target.value }) });
+  const canSubmit = !!picked && (picked.manual || !!picked.match) && !shape.problem && collisions.length === 0;
 
   return (
-    <div className="fp-editor add-building" data-demo={demo || undefined} data-placement={picked ? chosenBySearch ? 'search' : 'map' : 'waiting'} role="region" aria-label="新增大廈">
+    <div className="fp-editor add-building" role="region" aria-label="新增大廈" ref={panelRef}>
       <div className="fp-editor__head">
         <strong>新增大廈</strong>
         <button type="button" className="add-building__close" aria-label="取消新增大廈" onClick={onCancel}><X size={16} /></button>
@@ -208,7 +276,6 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
         <label>大廈名稱或地址<input value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder={searchPlaceholder ?? '例如：福滿大廈、下鄉道 3 號'} aria-label="大廈名稱或地址" /></label>
         <button type="submit" disabled={box.searching || box.query.trim().length < 2}>{box.searching ? '搜尋中…' : '搜尋'}</button>
       </form>}
-      {box.problem && <p className="fp-editor__note is-problem" role="status">{box.problem}</p>}
       {box.results.length > 0 && <ul className="add-building__results" aria-label="搜尋結果">
         {box.results.some(result => result.distanceMetres !== undefined) && <li className="add-building__distance-note">已按搜尋相關度及裝置距離排序；距離只作參考。</li>}
         {box.results.map(result => <li key={result.id}>
@@ -219,12 +286,15 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
           </button>
         </li>)}
       </ul>}
-      {showsNothing(box) && <p className="fp-editor__note" role="status">找不到「{box.query.trim()}」，可換個名稱再試，或直接在地圖上點位置。</p>}
+      {/* 中間只有這一區捲動；搜尋候選自己捲（上面的清單），操作欄常駐在下面。 */}
+      <div className="add-building__body">
+        {box.problem && <p className="fp-editor__note is-problem" role="status">{box.problem}</p>}
+        {showsNothing(box) && <p className="fp-editor__note" role="status">找不到「{box.query.trim()}」，可換個名稱再試，或直接在地圖上點位置。</p>}
       {occupied && <p className="add-building__duplicate" role="status">
         這個位置已有「{occupied.name.trim() || '未命名大廈'}」，可能是同一幢大廈。
         <button type="button" onClick={() => onSelectBuilding(occupied.id)}>前往該大廈</button>
       </p>}
-      {!picked ? demo ? <p className="fp-editor__hint">點地圖選位置，或搜尋上方的虛構地址。選好後可拖動輪廓，再填寫樓名。</p> : <p className="fp-editor__hint">在地圖上<b>點一下大廈</b>的位置，系統會套用底圖上這幢建築的形狀；在空白位置<b>按右鍵</b>，就直接新增一個底圖上沒有的大廈單位。地址可以留空，大廈編號會自動編；樓層之後在「編輯結構」加。按 Esc 取消。</p> : <form onSubmit={submit} onKeyDown={keydown}>
+      {!picked ? <p className="fp-editor__hint">在地圖上<b>點一下大廈</b>的位置，系統會套用底圖上這幢建築的形狀；在空白位置<b>按右鍵</b>，就直接新增一個底圖上沒有的大廈單位。地址可以留空，大廈編號會自動編；樓層之後在「編輯結構」加。按 Esc 取消。</p> : <form id={FORM_ID} onSubmit={submit} onKeyDown={keydown}>
         <p className={`fp-editor__note ${note?.check ? 'is-problem' : ''}`} role="status">{note?.text}<br /><small>點地圖其他位置可重新選擇。</small></p>
         {outline && <div className="add-building__shape" role="group" aria-label="大廈形狀">
           <div className="add-building__shape-head">
@@ -233,7 +303,7 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
             <button type="button" onClick={() => setShapeRefusal(shape.removeSelected())} disabled={shape.selected === undefined} title="刪除選中的頂點"><Trash2 size={14} />刪除頂點</button>
             {matched && <button type="button" onClick={() => { setShapeRefusal(undefined); shape.replace(matched); }} title="換回底圖上這幢建築的形狀"><MapPin size={14} />用地圖形狀</button>}
           </div>
-          {!demo && <p className="add-building__shape-hint">直接在地圖上拖動：拖<b>邊</b>＝平行移動（按住 Alt 可自由移動）· 拖<b>頂點</b> · 點邊中間的<b>小圓點</b>加頂點 · 選中頂點按 Delete 刪除 · ⌘Z 復原。</p>}
+          <p className="add-building__shape-hint">直接在地圖上拖動：拖<b>邊</b>＝平行移動（按住 Alt 可自由移動）· 拖<b>頂點</b> · 點邊中間的<b>小圓點</b>加頂點 · 選中頂點按 Delete 刪除 · ⌘Z 復原。</p>
         </div>}
         {(shape.problem ?? shapeRefusal) && <p className="fp-editor__note is-problem" role="status">{shape.problem ?? shapeRefusal}</p>}
         <OverlapNotice buildings={collisions} onSelect={onSelectBuilding} />
@@ -242,17 +312,19 @@ export function AddBuildingPanel({ demo = false, map, neighbours, buildings, onS
           <label>地址（可留空）<input ref={addressRef} {...field('address')} placeholder={suggestion ? suggestion.text : '例如：第三街 88 號'} /></label>
         </div>
         {suggestion && !form.address.trim() && <button type="button" className="add-building__suggest" onClick={fillAddress}>
-          <CornerDownLeft size={14} aria-hidden="true" />{!demo && '按 Tab 或'}點此填入「{suggestion.text}」
+          <CornerDownLeft size={14} aria-hidden="true" />按 Tab 或點此填入「{suggestion.text}」
           <small>約 {Math.round(suggestion.distance)} 米外的{suggestion.name}</small>
         </button>}
-        {problem && <p className="fp-editor__note is-problem" role="alert">{problem.text}</p>}
-        <div className="fp-editor__actions">
-          <span />
-          <button type="button" onClick={onCancel}>取消</button>
-          <button type="submit" className="is-primary" disabled={(!picked.manual && !picked.match) || !!shape.problem || collisions.length > 0}>新增大廈</button>
-        </div>
+        {/* 讓表單內按 Enter 仍然提交；看得見的提交鍵在下面的固定操作欄。 */}
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>}
-      {!picked && problem && <p className="fp-editor__note is-problem" role="alert">{problem.text}</p>}
+      </div>
+      <div className="fp-editor__actions">
+        <span className={problem ? 'is-problem' : undefined} role={problem ? 'alert' : undefined}>{problem?.text}</span>
+        <button type="button" onClick={onCancel}>取消</button>
+        <button type="submit" form={FORM_ID} className="is-primary" disabled={!canSubmit}>新增大廈</button>
+      </div>
+      <div data-practice="add" />
     </div>
   );
 }

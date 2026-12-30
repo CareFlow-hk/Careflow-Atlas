@@ -172,3 +172,20 @@
 .add-building__shape-head button:disabled{opacity:.45;cursor:default}
 .add-building__shape-hint{margin:7px 0 0;color:#5f716d;font-size:12px;line-height:1.6}
 @media (max-width:760px){.add-building__grid{grid-template-columns:1fr}}
+
+/* Phone: 16px inputs (a smaller one makes iOS zoom the page) and thumb-sized targets.
+   This file is injected with the lazy map, so it lands after mobile.css and has to
+   repeat those sizes to win at equal specificity. */
+@media (max-width:760px){
+  .add-building__search input,.add-building__grid input{font-size:16px;min-height:44px}
+  .add-building__search button,.add-building__duplicate button,.add-building__shape-head button,.fp-editor__actions button{min-height:44px}
+  .add-building__close{width:44px;height:44px}
+  /* The dot and the floor chip keep their look; only the area a thumb can hit grows to 44px. */
+  .map-scene .building-map-marker::after,.map-scene .floor-map-label::after{content:'';position:absolute;inset:-8px}
+  .map-scene .floor-map-label::after{inset:-12px -6px}
+  /* The licence toggle is a real control on the phone too. */
+  .map-scene .maplibregl-ctrl-attrib-button{width:44px;height:44px;background-position:center;background-size:24px 24px}
+  .map-scene .maplibregl-ctrl-attrib.maplibregl-compact-show{padding-left:48px}
+  /* The attribution links keep their text size, but each one gets a thumb-sized row. */
+  .map-scene .maplibregl-ctrl-attrib a{display:inline-flex;align-items:center;min-height:44px;padding-inline:4px}
+}

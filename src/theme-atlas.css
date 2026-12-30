@@ -41,6 +41,27 @@ body{background:var(--atlas-paper)}
 /* Phone chrome: two independent rounded rectangles over the full-bleed map. */
 @media (max-width:760px){
   :root{--app-header-height:52px}
+  /* An input under 16px makes iOS zoom the page on focus and never zoom back. */
+  .app-shell .building-search input{font-size:16px}
+  /* Thumb-sized targets for the small controls this theme owns. The desktop
+     .app-shell .cf-button--small below (30px) has the same specificity and comes later in this
+     file, so the phone value needs the extra .cf-button class to win. Only the follow-up action
+     buttons use this variant. */
+  .app-shell .cf-button.cf-button--small{min-height:44px}
+  .app-shell .cf-room-split header button{width:44px;height:44px}
+  .app-shell .cf-room-split form input{min-height:44px;font-size:16px}
+  .app-shell .cf-room-split form button{min-height:44px}
+  /* The record editor's choice chips are the form's main controls on a phone. workflow.css
+     already asks for 16px/44px, but this file is loaded later and .app-shell .cf-choice has
+     the same specificity, so the phone value has to be restated here. Desktop stays 13px/38px. */
+  .app-shell .cf-editor .cf-choice{min-height:44px;font-size:16px}
+  /* The disclosure summary is the only way to reach the follow-up chips on a phone, and
+     workflow.css leaves it 19px tall at 13px. line-height keeps the default marker centred. */
+  .app-shell .cf-more>summary{min-height:44px;line-height:44px;font-size:16px}
+  /* Import review head rows are 10px on desktop. workflow.css hides .cf-mapping__row--head on
+     a phone and the issue list no longer renders .cf-issue-row, so nothing shows this today;
+     it is the floor for when either comes back. Desktop keeps 10px. */
+  .app-shell .cf-issue-row--head,.app-shell .cf-mapping__row--head{font-size:12px}
   .app-shell .app-header{
     position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;right:12px;z-index:40;
     width:auto;max-width:none;height:var(--app-header-height);min-height:var(--app-header-height);
@@ -188,6 +209,11 @@ body{background:var(--atlas-paper)}
 .app-shell .cf-choice-row legend{font-weight:500}
 .app-shell .cf-choice{border:1px solid var(--atlas-rule);border-radius:var(--radius-sm);background:transparent;min-height:38px;padding:7px 11px;font-size:13px}
 .app-shell .cf-choice.is-on{border-color:var(--atlas-ink);background:var(--atlas-soft);font-weight:500}
+/* The radio inside a chip is absolutely positioned (workflow.css). With no positioned chip it
+   resolves against the sheet pane instead, stretches that pane's scroll height, and when a
+   chip low in the form takes focus the browser scrolls the whole form out of the sheet.
+   Only the invisible radio moves; the chip's own box, radius and stripe are untouched. */
+.app-shell .cf-choice{position:relative}
 .app-shell .cf-form-grid input,.app-shell .cf-form-grid textarea,.app-shell .cf-form-grid select,.app-shell .cf-editor input,.app-shell .cf-followup-actions__cancel input{border:1px solid var(--atlas-rule);border-radius:var(--radius-sm);background:#fff}
 .app-shell .cf-followup-fields{background:var(--atlas-paper);border-radius:var(--radius-md)}
 .app-shell .cf-more{border-color:var(--atlas-rule);border-radius:var(--radius-md)}

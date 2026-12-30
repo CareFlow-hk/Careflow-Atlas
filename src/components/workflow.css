@@ -1,5 +1,5 @@
 .cf-building-panel{width:min(100%,370px);height:100%;overflow:auto;background:#fff;color:#203b36;padding:18px;box-sizing:border-box}.cf-building-header,.cf-dialog__header,.cf-section-heading,.cf-review__summary{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}.cf-building-header h2,.cf-dialog h2,.cf-section-heading h3{margin:3px 0}.cf-building-header p{display:flex;gap:5px;margin:5px 0;color:#60736e;font-size:13px}.cf-eyebrow{letter-spacing:.09em;color:#617671;font-size:10px;font-weight:750}.cf-icon-button,.cf-view-toggle button{min-width:44px;min-height:44px;border:0;background:transparent;color:#33544d;border-radius:var(--radius-sm);display:grid;place-items:center;cursor:pointer}.cf-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0}.cf-stats div{background:#f3f7f5;border-radius:0;padding:12px 9px}.cf-stats strong{display:block;color:#126455;font-size:20px}.cf-stats span{font-size:10px;color:#5f716d}.cf-stats .cf-stat--alert{background:#fff6e8}.cf-floor-section,.cf-unit-section,.cf-selected-unit{border-top:1px solid #e3ebe8;padding-top:16px;margin-top:16px}.cf-section-heading{align-items:center}.cf-floor-strip{display:flex;gap:7px;overflow-x:auto;padding:10px 1px}.cf-floor-strip button{min-width:min-content;border:1px solid #d6e2de;background:white;border-radius:0;padding:8px;color:#315049}.cf-floor-strip button{min-width:58px;min-height:54px;border:1px solid #d6e2de;background:#fff;border-radius:0;font-weight:750;color:#315049}.cf-floor-strip button.is-active,.cf-view-toggle button.is-active{background:#126455;color:white}.cf-floor-strip button span{display:flex;justify-content:center;color:#c58726;font-size:9px}.cf-view-toggle{display:flex;background:#eef4f2;border-radius:var(--radius-sm)}.cf-view-toggle button{min-width:36px;min-height:36px}.cf-units{display:grid;gap:8px;margin-top:11px}.cf-units--grid{grid-template-columns:1fr 1fr}.cf-units button{min-height:58px;border:1px solid #dbe6e2;background:#fff;border-radius:0;padding:9px;text-align:left;color:#203b36}.cf-units button span{display:flex;gap:6px;font-weight:700}.cf-units button small{display:block;color:#637570;margin-top:4px}.cf-units button.is-active{outline:2px solid #126455;background:#f0f7f5}.cf-status-green,.cf-status-yellow,.cf-status-red,.cf-status-gray{}.cf-clue{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#7a5a1e}.cf-clue--verified{color:#8b3e32}.cf-button{min-height:44px;border:0;border-radius:var(--radius-sm);padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-weight:700}.cf-button--primary{background:#126455;color:#fff}.cf-button--secondary{background:#e7f1ee;color:#126455}.cf-button--ghost{background:#f2f5f4;color:#315049}.cf-button--full{width:100%;margin-top:14px}.cf-history{margin-top:10px}.cf-event{display:grid;grid-template-columns:16px 1fr;gap:8px}.cf-event__rail span{display:block;width:9px;height:9px;background:#126455;border:2px solid #d8eeea;border-radius:50%;margin-top:8px}.cf-event__content{padding-bottom:18px}.cf-event__meta{display:flex;justify-content:space-between;font-size:10px;color:#71827e}.cf-event h4{font-size:13px;margin:5px 0}.cf-chips{display:flex;flex-wrap:wrap;gap:5px}.cf-chip{display:inline-flex;gap:4px;border-radius:var(--radius-sm);background:#edf3f1;padding:4px 7px;font-size:10px}.cf-chip--uncertain,.cf-followup{background:#fff2da;color:#85520c}.cf-event__note,.cf-event__recorded{font-size:11px;color:#5f716d}.cf-followup{display:flex;gap:7px;padding:9px;border-radius:var(--radius-md);font-size:11px}.cf-followup small{display:block}.cf-empty{display:flex;align-items:center;justify-content:center;gap:8px;color:#6b7d78;min-height:90px}.cf-dialog{width:min(680px,calc(100vw - 28px));max-height:calc(100vh - 28px);border:0;border-radius:var(--radius-md);padding:0;box-shadow:0 22px 60px #16352d38;color:#203b36}.cf-dialog::backdrop{background:#112c27a8}.cf-editor,.cf-import{padding:22px}.cf-callout{display:flex;gap:8px;background:#fff5e4;color:#76501a;border-radius:var(--radius-md);padding:10px;font-size:12px}.cf-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.cf-form-grid label,.cf-editor label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700}.cf-form-grid input,.cf-form-grid select,.cf-form-grid textarea,.cf-editor input{min-height:44px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:10px;box-sizing:border-box;font:inherit}.cf-field--wide{grid-column:1/-1}.cf-followup-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;border:0;background:#f4f7f6;margin-top:16px;padding:12px}.cf-followup-fields legend{font-size:12px;font-weight:750}.cf-dialog__footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid #e1e9e6;font-size:11px}.cf-dialog__footer>div,.cf-import-actions{display:flex;gap:8px}.cf-error,.cf-success{display:flex;gap:7px;border-radius:var(--radius-md);padding:10px;background:#fff0ed;color:#8b3e32;font-size:12px}.cf-dropzone{width:100%;min-height:190px;border:2px dashed #adc4bd;border-radius:var(--radius-md);background:#f7faf9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#315049}.cf-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.cf-import-actions{justify-content:center;margin-top:12px}.cf-review__summary{background:#f4f8f6;padding:12px;border-radius:var(--radius-md)}.cf-review__summary>div,.cf-ready,.cf-not-ready{display:flex;gap:8px}.cf-counts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.cf-counts div{background:#f3f6f5;padding:9px;border-radius:var(--radius-sm)}.cf-counts dd{margin:3px 0;font-size:18px;font-weight:750}.cf-issue-table{max-height:220px;overflow:auto;border:1px solid #dde6e3;border-radius:0}.cf-issue-row{display:grid;grid-template-columns:1fr 48px 1fr 2fr;font-size:11px;border-top:1px solid #e3eae8}.cf-issue-row span{padding:8px}.cf-issue-row--head{position:sticky;top:0;background:#edf3f1;font-weight:750}.cf-issue-row.is-error{}.cf-issue-row.is-warning{}@media(max-width:760px){.cf-building-panel{width:100%;}.cf-form-grid{grid-template-columns:1fr}.cf-field--wide{grid-column:auto}.cf-dialog__footer{align-items:stretch;flex-direction:column}.cf-counts{grid-template-columns:1fr 1fr}}
-.cf-building-panel{width:100%;scrollbar-width:thin;scrollbar-color:#d7e3dc transparent}.cf-building-header{justify-content:flex-start;gap:10px}.cf-building-header>div{min-width:0}.cf-building-header h2{font-size:23px;font-weight:550;margin:7px 0}.cf-building-header p{font-size:12px;line-height:1.6}.cf-eyebrow{font-size:11px;font-weight:550}.cf-stats{border-radius:0;gap:0;background:#f6f8f5}.cf-stats div{background:transparent;border-radius:0;padding:13px 8px}.cf-stats div+div{}.cf-stats strong{font-size:23px;font-weight:550}.cf-stats span{font-size:11px}.cf-stats small{font-size:13px}.cf-section-heading h3{font-size:16px;font-weight:550}.cf-section-heading>span{font-size:12px;color:#8a9b8d}.cf-floor-strip{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible;gap:7px;padding-top:13px}.cf-floor-strip button{min-width:0;min-height:47px;border-radius:0;font-size:13px;font-weight:500}.cf-floor-strip button span{font-size:10px}.cf-units button{min-height:74px;border-radius:0}.cf-units button span{font-size:14px;font-weight:500}.cf-units button small{font-size:12px;line-height:1.6}.cf-button{font-size:14px;font-weight:500;border-radius:var(--radius-sm)}.cf-empty p{font-size:13px}.cf-event h4{font-size:14px;line-height:1.8;font-weight:500}.cf-event__meta,.cf-chip{font-size:11px}.cf-event__note{font-size:13px;line-height:1.7}.cf-event__recorded{font-size:11px}.cf-followup{font-size:13px;line-height:1.7}.cf-form-grid label,.cf-editor label,.cf-callout,.cf-followup-fields legend{font-size:14px}.cf-form-grid input,.cf-form-grid select,.cf-form-grid textarea,.cf-editor input{font-size:14px}.cf-dialog h2{font-size:23px;font-weight:550}.cf-dialog__footer,.cf-issue-row{font-size:12px}.cf-dialog__header{align-items:center}.cf-followup-fields label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;grid-column:1/-1;line-height:1.7;font-weight:400}.cf-followup-fields input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--teal)}
+.cf-building-panel{width:100%;scrollbar-width:thin;scrollbar-color:#d7e3dc transparent}.cf-building-header{justify-content:flex-start;gap:10px}.cf-building-header>div{min-width:0}.cf-building-header h2{font-size:23px;font-weight:550;margin:7px 0}.cf-building-header p{font-size:12px;line-height:1.6}.cf-eyebrow{font-size:11px;font-weight:550}.cf-stats{border-radius:0;gap:0;background:#f6f8f5}.cf-stats div{background:transparent;border-radius:0;padding:13px 8px}.cf-stats div+div{}.cf-stats strong{font-size:23px;font-weight:550}.cf-stats span{font-size:11px}.cf-stats small{font-size:13px}.cf-section-heading h3{font-size:16px;font-weight:550}.cf-section-heading>span{font-size:12px;color:#8a9b8d}.cf-floor-strip{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible;gap:7px;padding-top:13px}.cf-floor-strip button{min-width:0;min-height:47px;border-radius:0;font-size:13px;font-weight:500}.cf-floor-strip button span{font-size:10px}.cf-units button{min-height:74px;border-radius:0}.cf-units button span{font-size:14px;font-weight:500}.cf-units button small{font-size:12px;line-height:1.6}.cf-button{font-size:14px;font-weight:500;border-radius:var(--radius-sm)}.cf-empty p{font-size:13px}.cf-event h4{font-size:14px;line-height:1.8;font-weight:500}.cf-event__meta,.cf-chip{font-size:11px}.cf-event__note{font-size:13px;line-height:1.7}.cf-event__recorded{font-size:11px}.cf-followup{font-size:13px;line-height:1.7}.cf-form-grid label,.cf-editor label,.cf-callout,.cf-followup-fields legend{font-size:14px}.cf-form-grid input,.cf-form-grid select,.cf-form-grid textarea,.cf-editor input{font-size:16px}.cf-dialog h2{font-size:23px;font-weight:550}.cf-dialog__footer,.cf-issue-row{font-size:12px}.cf-dialog__header{align-items:center}.cf-followup-fields label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;grid-column:1/-1;line-height:1.7;font-weight:400}.cf-followup-fields input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--teal)}
 
 /* Fieldset and date-input intrinsic widths must not push the follow-up outside its dialog. */
 .cf-followup-fields{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -16,12 +16,6 @@
 .excel-steps h3{font-size:18px;margin:10px 0}
 .excel-steps p{font-size:14px;line-height:1.7;color:#506456;min-height:48px;margin-bottom:16px}
 .excel-steps button{width:100%;justify-content:center}
-@media (max-width:760px){
-  .cf-import .excel-steps{grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0}
-  .cf-import .excel-steps section{padding:12px 14px}
-  .cf-import .excel-steps h3{display:inline;margin:0 0 0 8px}
-  .cf-import .excel-steps p{min-height:0;margin:6px 0}
-}
 .excel-merge-summary{display:flex;gap:24px;padding:14px 18px;background:#eef5f0;border-radius:var(--radius-md);font-size:14px;margin:16px 0}
 .excel-merge-summary b{margin-left:6px;font-variant-numeric:tabular-nums}
 .cf-import-actions{flex-wrap:wrap}
@@ -51,7 +45,7 @@
 .cf-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .cf-recognition__profile{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 18px;border-top:1px solid #e4ebe6}
 .cf-recognition__profile>span{font-size:13px;font-weight:550}
-.cf-recognition__profile select{min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:0 10px;font:inherit;font-size:13px;background:#fff}
+.cf-recognition__profile select{min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:0 10px;font:inherit;font-size:16px;background:#fff}
 .cf-recognition__profile small{flex:1 1 260px;font-size:12px;color:#6d7b72}
 .cf-mapping{max-height:330px;overflow:auto;border-top:1px solid #e4ebe6}
 .cf-mapping__row{display:grid;grid-template-columns:minmax(160px,1.1fr) minmax(180px,1.2fr) 1.6fr;gap:12px;align-items:start;padding:10px 18px;border-bottom:1px solid #eef2ef;font-size:13px}
@@ -63,7 +57,7 @@
 .cf-required{font-style:normal;font-size:10px;padding:2px 6px;border-radius:var(--radius-sm);background:#f7e2de;color:#8b3e32}
 .cf-field-status{font-style:normal;font-size:11px;color:#6d7b72}
 .cf-field-status.is-ambiguous,.cf-field-status.is-unknown{color:#a2701d}
-.cf-mapping select{width:100%;min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:0 8px;font:inherit;font-size:13px;background:#fff}
+.cf-mapping select{width:100%;min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:0 8px;font:inherit;font-size:16px;background:#fff}
 .cf-candidates{display:block;margin-top:5px;font-size:12px;color:#a2701d}
 .cf-mapping__basis{font-size:12px;line-height:1.7;color:#5e6d63}
 .cf-recognition__applied{display:flex;align-items:center;gap:7px;margin:0;padding:11px 18px;background:#edf6f0;color:#286048;font-size:13px}
@@ -97,8 +91,8 @@
 .cf-option-built-in{color:#5f716d;background:#f4f7f6!important}
 .cf-option-built-in small{margin-left:auto}
 .cf-option-add{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.cf-option-add input{flex:1;min-width:130px;min-height:38px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:12px}
-.cf-option-add select{min-height:38px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:12px}
+.cf-option-add input{flex:1;min-width:130px;min-height:38px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:16px}
+.cf-option-add select{min-height:38px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:16px}
 .cf-option-add .cf-button{min-height:38px;font-size:12px}
 
 /* Choices as tappable rows, so each one can carry the colour dot a dropdown cannot hold. */
@@ -127,11 +121,11 @@
  * The box opens in its own row, directly under the choice that revealed it, so writing
  * your own wording costs one click and never takes a detour through a details panel.
  */
-.cf-choice__other{flex:1 1 100%;min-width:0;min-height:40px;margin-top:2px;padding:8px 11px;border:1px solid #126455;border-radius:var(--radius-sm);background:#fff;font:inherit;font-size:12px;box-sizing:border-box}
+.cf-choice__other{flex:1 1 100%;min-width:0;min-height:40px;margin-top:2px;padding:8px 11px;border:1px solid #126455;border-radius:var(--radius-sm);background:#fff;font:inherit;font-size:16px;box-sizing:border-box}
 .cf-choice__other:focus-visible{outline:2px solid #126455;outline-offset:1px}
 /* 跟進類別 carries a wide text box beside it, so it gets the whole width. */
 .cf-choice-grid--followup{grid-template-columns:1fr}
-@media(max-width:760px){.cf-choice-grid{grid-template-columns:1fr}.cf-choice-row__items{gap:8px}.cf-editor .cf-choice{font-size:14px}.cf-choice__other{font-size:14px}}
+@media(max-width:760px){.cf-choice-grid{grid-template-columns:1fr}.cf-choice-row__items{gap:8px}.cf-editor .cf-choice{font-size:16px}.cf-choice__other{font-size:16px}}
 
 /* Closing a task without a visit: done, cancel with a reason, undo. */
 .cf-button--small{min-height:34px;padding:0 11px;font-size:12px}
@@ -180,7 +174,7 @@
 .cf-ai__mapping thead th{font-size:11px;color:#6d7b72;font-weight:550}
 .cf-ai__mapping tbody th{font-weight:550}
 .cf-ai__mapping tr.is-mapped{background:#f4fbf7}
-.cf-ai__mapping select{max-width:100%;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:6px;font:inherit;font-size:12px;background:#fff}
+.cf-ai__mapping select{max-width:100%;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:6px;font:inherit;font-size:16px;background:#fff}
 .cf-ai__required{margin-left:6px;font-size:10px;font-weight:550;background:#eaf2ee;color:#126455;border-radius:var(--radius-sm);padding:1px 6px}
 .cf-ai__folded td{padding:8px 0 0;border-bottom:0}
 .cf-ai__folded summary{cursor:pointer;font-size:12px;color:#126455}
@@ -196,13 +190,13 @@
 .cf-ai__skipped summary{cursor:pointer;font-size:12px;color:#8b3e32}
 /* The rows that will not be written: one line each, one column per field written. */
 .cf-ai__batch{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;padding:8px 10px;border:1px solid #e3e8e4;border-radius:var(--radius-md);background:#fbfdfc;font-size:12px}
-.cf-ai__batch select,.cf-ai__batch input{min-height:32px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:4px 6px;font:inherit;font-size:12px;background:#fff}
+.cf-ai__batch select,.cf-ai__batch input{min-height:32px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:4px 6px;font:inherit;font-size:16px;background:#fff}
 .cf-ai__tablewrap{max-height:min(48vh,460px);overflow:auto;border:1px solid #e3e8e4;border-radius:0}
 .cf-ai__table{width:100%;min-width:820px;border-collapse:collapse;font-size:12px}
 .cf-ai__table thead th{position:sticky;top:0;z-index:1;background:#f4f8f6;text-align:left;font-size:11px;font-weight:550;color:#52665f;padding:6px;border-bottom:1px solid #dde6e3;white-space:nowrap}
 .cf-ai__table td{padding:4px 6px;border-bottom:1px solid #eef2f0;vertical-align:middle}
 .cf-ai__table tr.is-selected td{background:#f4fbf7}
-.cf-ai__table input:not([type=checkbox]),.cf-ai__table select{width:100%;min-width:64px;box-sizing:border-box;min-height:30px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:3px 5px;font:inherit;font-size:12px;background:#fff}
+.cf-ai__table input:not([type=checkbox]),.cf-ai__table select{width:100%;min-width:64px;box-sizing:border-box;min-height:30px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:3px 5px;font:inherit;font-size:16px;background:#fff}
 .cf-ai__table td.is-missing input,.cf-ai__table td.is-missing select{border-color:#c58a80;background:#fff8f7}
 .cf-ai__table td.is-edited input,.cf-ai__table td.is-edited select{border-color:#126455;box-shadow:inset 0 0 0 1px #126455}
 .cf-ai__table .cf-ai__pick{width:28px;text-align:center}
@@ -220,7 +214,7 @@
 .cf-ai__form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cf-ai__form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:550}
 .cf-ai__form .is-wide{grid-column:1/-1}
-.cf-ai__form input,.cf-ai__form select,.cf-ai__form textarea{min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px;box-sizing:border-box}
+.cf-ai__form input,.cf-ai__form select,.cf-ai__form textarea{min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:16px;box-sizing:border-box}
 @media(max-width:760px){.cf-ai__form{grid-template-columns:1fr}.cf-ai__form .is-wide{grid-column:auto}}
 
 /* One row opened into its cells, and the chat that changes the same cells (`docs/AI_ASSISTANT.md` 6.2). */
@@ -231,7 +225,7 @@
 .cf-ai__source.is-ai{background:#f0ecfa;color:#5a3f86}
 .cf-ai__fieldhint{font-weight:400;color:#637570;font-size:11px;line-height:1.4}
 .cf-ai__addfield{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px dashed #dbe5e1;font-size:12px}
-.cf-ai__addfield select,.cf-ai__addfield input{min-height:36px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:6px 8px;font:inherit;font-size:12px;background:#fff}
+.cf-ai__addfield select,.cf-ai__addfield input{min-height:36px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:6px 8px;font:inherit;font-size:16px;background:#fff}
 .cf-ai__chat{margin-top:14px;border-top:1px solid #e1e9e6;padding-top:12px}
 .cf-ai__turns{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px;max-height:180px;overflow:auto}
 .cf-ai__turns li{padding-left:8px;font-size:12px;color:#315049}
@@ -239,7 +233,7 @@
 .cf-ai__turns p{margin:2px 0}
 .cf-ai__ask{font-weight:550;color:#203b36}
 .cf-ai__askform{display:flex;gap:8px;align-items:center}
-.cf-ai__askform input{flex:1;min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px}
+.cf-ai__askform input{flex:1;min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:16px}
 @media(max-width:760px){.cf-ai__askform{flex-direction:column;align-items:stretch}}
 
 /* Task reminders (`docs/AI_ASSISTANT.md` 8): computed on this device, never sent away. */
@@ -311,7 +305,7 @@
 .cf-reminder__group[open]>p{padding:0 12px}
 /* Asking again: the box is the way in, the examples beside it are only suggestions. */
 .cf-reminder__ask{display:flex;gap:8px;align-items:center;margin:14px 0 4px}
-.cf-reminder__askinput{flex:1;min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px 10px;font:inherit;font-size:13px}
+.cf-reminder__askinput{flex:1;min-height:40px;border:1px solid #cad8d4;border-radius:var(--radius-sm);padding:8px 10px;font:inherit;font-size:16px}
 .cf-reminder__hints{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 8px;font-size:12px;color:#8a9791}
 .cf-reminder__hint{border:0;background:none;padding:0;font:inherit;font-size:12px;color:#7c8b86;text-decoration:underline;text-underline-offset:2px;text-decoration-color:#cfd8d4;cursor:pointer}
 .cf-reminder__hint:hover{color:#126455;text-decoration-color:#126455}
@@ -337,3 +331,29 @@
 /* Each optional structure is a separate, readable decision in the target list. */
 .cf-ai__structures label { display: flex; align-items: flex-start; gap: .45rem; margin: .5rem 0; }
 .cf-ai__structures input { flex: 0 0 auto; margin-top: .2rem; }
+
+/* ── 記錄表單（ObservationEditor）──────────────────────────────────────────────
+ * 標題與操作欄固定，中間只有一個捲動區：答案再長，關閉與儲存鍵都看得見。
+ * 錯誤條貼着捲動區底邊出現（在提示之上、儲存鍵之下），捲動時不會蓋住固定操作欄。
+ */
+.cf-editor { display: flex; flex-direction: column; min-height: 0; }
+.cf-editor > .cf-dialog__header, .cf-editor > .cf-dialog__footer { flex: none; }
+.cf-dialog > .cf-editor { max-height: calc(100vh - 28px); }
+.cf-editor__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 12px 72px; }
+.cf-editor__hint { margin: 14px 0 0; font-size: 12px; line-height: 1.6; color: #5d7269; }
+.cf-editor__body > .cf-error { position: sticky; bottom: 0; z-index: 3; margin: 8px 0 0; box-shadow: 0 -8px 12px -8px #16352d38; }
+/* 導覽錨點只是定位點：不佔位、不搶空間。 */
+.cf-editor .cf-dialog__footer > [data-practice] { flex: none; max-width: 100%; }
+.cf-editor.cf-editor--sheet { overflow: hidden; }
+.cf-editor--sheet > .cf-editor__body { padding: 8px 0 12px; }
+
+/* 手机上让列印、匯出和核对分别占一行，操作名称保持横排。 */
+@media (max-width: 760px) {
+  .cf-dialog--import .excel-steps { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0; }
+  .cf-dialog--import .excel-steps section { min-width: 0; padding: 14px; }
+  .cf-dialog--import .excel-steps h3 { display: inline; margin-inline-start: 10px; }
+  .cf-dialog--import .excel-steps p { min-height: 0; margin: 8px 0 12px; }
+  .cf-dialog--import .excel-steps button { min-height: 44px; }
+  .cf-dialog--import .excel-merge-summary, .cf-dialog--import .cf-review__summary { flex-wrap: wrap; gap: 10px; }
+  .cf-dialog--import .cf-import__buttons > button { min-width: 0; }
+}

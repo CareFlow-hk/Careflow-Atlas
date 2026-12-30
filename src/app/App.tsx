@@ -1,5 +1,4 @@
 import { MemberTour } from './MemberTour';
-import type { TourFacts } from './memberTourSteps';
 import { openTaskTextByBuilding } from '../domain/taskSearch';
 import { buildingOverlapGroups } from '../map/buildingOverlaps';
 import '../map/buildingOverlaps.css';
@@ -11,7 +10,7 @@ import { PhotoIntake } from '../photos/PhotoIntake';
 import { Camera } from 'lucide-react';
 import { registerWorkspaceTools } from './webmcp';
 import { createRecordId } from './recordId';
-import { OUTREACH_STATES, getOpenFollowUps, buildingState, canWithdrawObservation, currentVisitableUnits, floorState, getCoverageSummary, isTagged, stateBreakdown, unitState, type Observation, type OutreachSnapshot } from '../domain/types';
+import { OUTREACH_STATES, buildingState, canWithdrawObservation, currentVisitableUnits, floorState, getCoverageSummary, getOpenFollowUps, isTagged, stateBreakdown, unitState, type Observation, type OutreachSnapshot } from '../domain/types';
 import type { MapBuilding } from '../map/mapModel';
 import { BuildingCard } from '../components/BuildingCard';
 import { MobileSheet } from '../components/MobileSheet';
@@ -19,8 +18,15 @@ import type { MobileSheetSnap } from '../components/mobileSheetState';
 import { filterBuildings } from '../domain/buildingSearch';
 import { BuildingDetail } from '../components/BuildingDetail';
 import { ObservationEditor, type ObservationDraft, type TrialFormState } from '../components/ObservationEditor';
+import { tourObservationFormDraft, tourObservationValues } from './tourObservation';
 import { ImportDialog, type ImportReview } from '../components/ImportDialog';
 import { PaperForm } from '../components/PaperForm';
+import type { PaperTourFocus } from '../components/paperView';
+import type { TourAddDraft } from '../map/AddBuildingPanel';
+import { useMemberTourSignal } from './memberTourSignal';
+import { createDomProbe, cloneWorkspaceSnapshot, type TourCaptured, type TourControls } from './memberTourHost';
+import { tourPaperBuildingId, type TourAction } from './memberTourStage';
+import { applyTourPreset, tourPresetReady, TOUR_IDS } from './tourScenario';
 import { SyncConflictDialog } from '../components/SyncConflictDialog';
 import { AccountMenu } from '../components/AccountMenu';
 import { AiAssistantDialog } from '../components/AiAssistantDialog';
@@ -92,6 +98,14 @@ function download(url: string, name: string) {
   (document.querySelector('dialog[open]') ?? document.body).append(a); a.click(); a.remove();
 }
 
+/* ── 员工导览用到的固定值 ─────────────────────────────────────────────── */
+/** The practice record's visit id: the demonstration editor writes exactly one record, always this one. */
+const TOUR_VISIT_ID = 'tour-record-a1-visit';
+const ADD_PANEL = '.fp-editor.add-building';
+const STRUCTURE_BAR = '.cf-structure';
+/** One frame later: enough for React to commit and the browser to lay the screen out. */
+const nextPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
 export default function App() {
   const workspace = useWorkspace();
   // Photo intake sends pages to Azure, so it only appears once an administrator has turned it on.
@@ -106,24 +120,9 @@ export default function App() {
   const importOverride = useRef<MappingOverride>({});
   const [pendingSnapshot, setPendingSnapshot] = useState<OutreachSnapshot>();
   const [importBaseline, setImportBaseline] = useState<OutreachSnapshot>();
-  /** The last workbook merged in, so the practice tour can tell imported rows from the person's own work. */
-  const [importedSnapshot, setImportedSnapshot] = useState<OutreachSnapshot>();
-  /**
-   * The building the add panel just saved, for the practice tour to pin its steps to.
-   * `addBuilding` selects the new building as part of saving it, so the id is read from the
-   * store straight after the call rather than tracked here by hand.
-   */
-  const [addedBuildingId, setAddedBuildingId] = useState<string>();
-  /**
-   * Every deliberate pick by the person — a list card, a room on the elevation, a task —
-   * counted so the practice tour can tell a real open from a selection that was already there.
-   * Typing in the search box is not a pick, so a search alone can never count as opening a task.
-   */
-  const [addedBy, setAddedBy] = useState<Record<string, 'map' | 'search'>>({});
-  const [selectionSeq, setSelectionSeq] = useState(0);
-  const pickBuilding = (id?: string) => { setSelectionSeq(seq => seq + 1); workspace.selectBuilding(id); };
-  const pickFloor = (id: string) => { setSelectionSeq(seq => seq + 1); workspace.selectFloor(id); };
-  const pickUnit = (id?: string) => { setSelectionSeq(seq => seq + 1); workspace.selectUnit(id); };
+  const pickBuilding = (id?: string) => workspace.selectBuilding(id);
+  const pickFloor = (id: string) => workspace.selectFloor(id);
+  const pickUnit = (id?: string) => workspace.selectUnit(id);
   // Whether the workbook on screen is the bundled fictional sample rather than a file the person
   // chose. The practice tour says which one it is instead of asking anyone to upload their own.
   const [importSample, setImportSample] = useState(false);
@@ -138,21 +137,35 @@ export default function App() {
   const [importError, setImportError] = useState<string>();
   const [importLoading, setImportLoading] = useState(false);
   const [editTarget, setEditTarget] = useState<EditTarget>();
-  const trialForm = useRef<TrialFormState | null>(null);
-  useEffect(() => { if (!editTarget) trialForm.current = null; }, [editTarget]);
   const [activeVisitId] = useState(() => `visit-${createRecordId()}`);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'FOLLOWUP'>('ALL');
   const [toast, setToast] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const [sheetSnap, setSheetSnap] = useState<MobileSheetSnap>('collapsed');
+  // ── 员工导览（「只看＋按『繼續』」）──────────────────────────────────────
+  // 导览自己摆画面：下面这些状态只在导览进行中有意义，退出时全部还原，不写进任何存储。
+  const tourSignal = useMemberTourSignal();
+  const [tourActive, setTourActive] = useState(false);
+  const [tourAdding, setTourAdding] = useState(false);
+  const [tourDraft, setTourDraft] = useState<TourAddDraft | undefined>(undefined);
+  const [tourStructure, setTourStructure] = useState<{ editing: boolean; splitUnitId?: string } | undefined>(undefined);
+  // 纸本预览停在哪一幢大厦、放大到哪一行；没有导览时就是普通的整栋预览。
+  const [paperFocus, setPaperFocus] = useState<PaperTourFocus | undefined>(undefined);
+  const [paperBuildingId, setPaperBuildingId] = useState<string | undefined>(undefined);
+  const [paperReturnFocus, setPaperReturnFocus] = useState<HTMLElement | null>(null);
+  // 记录编辑器的示范草稿（预填用）；导览自己不按保存。
+  const trialFormRef = useRef<TrialFormState | null>(null);
+  useEffect(() => { if (!editTarget) trialFormRef.current = null; }, [editTarget]);
+  const editTargetRef = useRef<EditTarget | undefined>(undefined);
+  editTargetRef.current = editTarget;
   // Desktop floats independent cards; the phone keeps one three-stop map companion.
   const [floating, setFloating] = useState(() => typeof matchMedia === 'function' && matchMedia('(min-width: 761px)').matches);
   useEffect(() => {
     if (typeof matchMedia !== 'function') return;
     const query = matchMedia('(min-width: 761px)');
     const change = () => {
-      if (!query.matches && trialForm.current) setSheetSnap('expanded');
+      if (!query.matches && trialFormRef.current) setSheetSnap('expanded');
       setFloating(query.matches);
     };
     query.addEventListener('change', change);
@@ -272,8 +285,12 @@ export default function App() {
   const followupCount = snapshot?.buildings.filter(b => getCoverageSummary(snapshot, b.id).followUps > 0).length ?? 0;
   const hasDistrictDemo = snapshot?.buildings.some(building => building.id === 'district-16');
 
-  const openImport = () => { setImportSample(false); setImportReview(undefined); setPendingSnapshot(undefined); setImportBaseline(undefined); setImportError(undefined); importSource.current = undefined; importOverride.current = {}; setImportOpen(true); };
-  const parseFile = async (buffer: ArrayBuffer, fileName: string, override?: MappingOverride, sample = false) => {
+  const openImport = () => { setImportReview(undefined); setPendingSnapshot(undefined); setImportBaseline(undefined); setImportError(undefined); importSource.current = undefined; importOverride.current = {}; setImportOpen(true); };
+  const parseFile = async (buffer: ArrayBuffer, fileName: string, override?: MappingOverride, sample = false, options: { skipOutlines?: boolean } = {}) => {
+    // Read the workspace once, at the start: this function awaits several dynamic imports, and a
+    // preset written in between (the practice tour prepares its own screens) must not be read
+    // from a stale closure.
+    const base = useWorkspace.getState().snapshot;
     const { isLegacySnapshot, parseWorkbook } = await import('../data/workbookImport');
     const { parseWorkflowWorkbook } = await import('../data/workflowWorkbook');
     const workflow = parseWorkflowWorkbook(buffer, fileName);
@@ -285,20 +302,22 @@ export default function App() {
       message: '這份表不是 CareFlow 匯出的範本，目前也沒有對應的解析器，所以不會匯入任何資料。請用上方的格式識別與 AI 建議核對欄位；要直接入帳，請按「匯出目前 Excel」用範本重新填寫，或在地圖上「記錄今次結果」。',
     }] });
     // New buildings take the OSM outline under their coordinate; shown below for checking.
-    const { attachOsmOutlines } = await import('../data/osmOutlines');
-    const outlined = parsed.snapshot ? await attachOsmOutlines(parsed.snapshot, workspace.snapshot) : undefined;
-    const result = { ...parsed, snapshot: outlined?.snapshot };
-    const merged = result.snapshot ? mergeWorkflow(workspace.snapshot, result.snapshot, workflow?.baseline) : undefined;
+    // The practice tour's built-in sample skips this on purpose: no network, same result every time.
+    const outlined = parsed.snapshot && !options.skipOutlines
+      ? await (await import('../data/osmOutlines')).attachOsmOutlines(parsed.snapshot, base)
+      : undefined;
+    const result = { ...parsed, snapshot: outlined?.snapshot ?? parsed.snapshot };
+    const merged = result.snapshot ? mergeWorkflow(base, result.snapshot, workflow?.baseline) : undefined;
     importOverride.current = override ?? {};
     const recognition = detectWorkbook(buffer, importOverride.current);
     importSource.current = { buffer, fileName };
     setPendingSnapshot(result.snapshot); setImportBaseline(workflow?.baseline); setImportSample(sample);
-    const preview = result.snapshot?.observations.filter(o => !workspace.snapshot?.observations.some(current => current.id === o.id)).map(o => ({
+    const preview = result.snapshot?.observations.filter(o => !base?.observations.some(current => current.id === o.id)).map(o => ({
       label: `${result.snapshot!.buildings.find(b => b.id === o.buildingId)?.name ?? o.buildingId} · ${result.snapshot!.units.find(u => u.id === o.unitId)?.label ?? result.snapshot!.floors.find(f => f.id === o.floorId)?.label ?? '大廈層面'} · ${o.occurredAt.slice(0, 10)}`,
       detail: [o.paperRef ? `紙本 ${o.paperRef}／${o.paperLine ?? '—'}` : '', o.note, o.followUp?.action, o.followUp?.timingNote].filter(Boolean).join(' · '),
     }));
     // Only layouts this workspace does not have yet; a repeat import declares nothing new.
-    const layouts = workflow?.layouts?.filter(l => !workspace.snapshot?.floors.some(f => f.buildingId === l.buildingId)).map(l => ({
+    const layouts = workflow?.layouts?.filter(l => !base?.floors.some(f => f.buildingId === l.buildingId)).map(l => ({
       label: `${l.name} · 新建 ${l.floors} 層、${l.units} 個單位`,
       detail: result.snapshot!.floors.filter(f => f.buildingId === l.buildingId).map(f => `${f.label}：${result.snapshot!.units.filter(u => u.floorId === f.id).map(u => u.label).join('、') || '未有單位'}`).join(' ／ '),
     }));
@@ -338,9 +357,6 @@ export default function App() {
       const result = parseWorkflowWorkbook(await response.arrayBuffer(), 'CareFlow 示範資料.xlsx');
       if (!result?.snapshot) throw new Error(`示範資料檢查不通過：${result?.issues.find(i => i.severity === 'error')?.message ?? '檔案格式不正確'}`);
       workspace.mergeSnapshot(result.snapshot, result.baseline);
-      // Same signal as the confirmed import below: loaded data is not the person's own addition,
-      // so the practice tour re-bases its baseline instead of counting it as a new building.
-      if (temporary) setImportedSnapshot(result.snapshot);
       setToast('已載入示範資料。');
     } catch (error) { setToast(error instanceof Error ? error.message : '示範資料未能載入，請重試。'); }
     finally { setImportLoading(false); }
@@ -355,11 +371,13 @@ export default function App() {
     finally { setImportLoading(false); }
   };
   const confirmImport = () => {
+    // The practice tour shows the built-in sample for checking only; it never merges anything.
+    if (tourActive) throw new Error('導覽進行中：這一頁只是示範核對，不會匯入任何資料。請按「繼續」。');
     if (!pendingSnapshot || !importReview?.canReplace) throw new Error('請重新載入並核對匯入資料。');
     // The dialog disables the button too; this is the same rule for the keyboard path.
     const blocked = recognitionBlocker(importReview?.recognition);
     if (blocked) throw new Error(blocked);
-    try { workspace.mergeSnapshot(pendingSnapshot, importBaseline); if (temporary) setImportedSnapshot(pendingSnapshot); setImportOpen(false); setToast('已合併 Excel 回錄，舊記錄與到訪歷史保留。'); }
+    try { workspace.mergeSnapshot(pendingSnapshot, importBaseline); setImportOpen(false); setToast('已合併 Excel 回錄，舊記錄與到訪歷史保留。'); }
     catch (error) { throw error instanceof Error ? error : new Error('未能儲存，原有資料未改動。'); }
   };
   const saveObservation = async (draft: ObservationDraft) => {
@@ -409,7 +427,7 @@ export default function App() {
   const canWithdraw = (observation: Observation) => Boolean(workspace.operator) && canWithdrawObservation(observation, workspace.operator!, may.mayWithdrawAnyRecord);
   /* A batch carries one id per picked unit, so every record it writes is its own record. */
   const startObservation = (target: Omit<EditTarget, 'eventIds' | 'visitId'>) => {
-    trialForm.current = null;
+    trialFormRef.current = null;
     setEditTarget({
       ...target, visitId: activeVisitId,
       eventIds: Array.from({ length: target.unitIds?.length || 1 }, () => createRecordId()),
@@ -446,6 +464,219 @@ export default function App() {
     ? `${snapshot.buildings.find(building => building.id === editTarget.buildingId)?.name ?? editTarget.label} · 已選 ${editTarget.unitIds.length} 個單位`
     : editTarget?.label;
   const closeEditor = () => { setEditTarget(undefined); if (!floating) setSheetSnap('half'); };
+
+  /* ── 员工导览：导览自己摆画面，同事只按「繼續」 ───────────────────────────
+   *  导览从不按保存、列印、下载、选文件、定位或通知；下面每一个动作都只是把画面摆好。
+   *  进入导览时拍一份快照（工作区深拷贝＋界面状态），退出／自由探索／重看／结束都还原它，
+   *  所以示范记录一条也不会留在同事的工作区里。 */
+  const tourProbe = useMemo(() => createDomProbe(), []);
+  /** 新增大厦面板只会因为「选中大厦」而收起（MapScene 的既有行为）；导览不能去点「取消」，就用它。 */
+  const closeAddingPanel = async () => {
+    const before = useWorkspace.getState();
+    const keep = { buildingId: before.selectedBuildingId, floorId: before.selectedFloorId, unitId: before.selectedUnitId };
+    const other = before.snapshot?.buildings.find(building => building.id !== keep.buildingId)?.id ?? before.snapshot?.buildings[0]?.id;
+    if (!other) return;
+    before.selectBuilding(other);
+    await nextPaint(); await nextPaint();
+    const store = useWorkspace.getState();
+    store.selectBuilding(keep.buildingId);
+    if (keep.buildingId && keep.floorId) {
+      useWorkspace.getState().selectFloor(keep.floorId);
+      if (keep.unitId) useWorkspace.getState().selectUnit(keep.unitId);
+    }
+  };
+  const openAddingPanel = async () => {
+    if (tourProbe.visible(ADD_PANEL)) return;
+    setTourAdding(false); await nextPaint();
+    setTourAdding(true); await nextPaint();
+  };
+  /** 等画面上的新增大厦面板真的出现／收起：逐帧轮询，没有计时器。 */
+  const waitForPanel = async (wanted: boolean, budgetMs = 2000) => {
+    const deadline = performance.now() + budgetMs;
+    while (tourProbe.visible(ADD_PANEL) !== wanted) {
+      if (performance.now() >= deadline) return false;
+      await nextPaint();
+    }
+    return true;
+  };
+  /** 新增大厦面板只认「由关变开」：先关掉并等它真的收起，换上草稿，再重新打开。 */
+  const remountAddingPanel = async (draft: TourAddDraft | undefined) => {
+    if (tourProbe.visible(ADD_PANEL)) {
+      await closeAddingPanel();
+      await waitForPanel(false);
+    }
+    setTourDraft(draft);
+    setTourAdding(false);
+    await nextPaint();
+    setTourAdding(true);
+    await nextPaint();
+  };
+  /** 打开（或留着）记录编辑器并预填示范草稿；导览自己不按保存。 */
+  const openTourRecord = (unitId?: string) => {
+    const snap = useWorkspace.getState().snapshot;
+    const unit = unitId ? snap?.units.find(item => item.id === unitId) : undefined;
+    if (!snap || !unit) throw new Error('導覽：示範單位未準備好。');
+    const open = editTargetRef.current;
+    // 同一个示范编辑器已经开着：只保留草稿与滚动位置，不重开（返回／重看都不会多写一条）。
+    if (open && open.visitId === TOUR_VISIT_ID && open.unitId === unit.id) return;
+    const building = snap.buildings.find(item => item.id === unit.buildingId);
+    trialFormRef.current = tourObservationFormDraft(tourObservationValues(today));
+    setEditTarget({
+      buildingId: unit.buildingId, floorId: unit.floorId, unitId: unit.id,
+      label: `${building?.name ?? unit.buildingId} · ${unit.label}`,
+      visitId: TOUR_VISIT_ID, eventIds: [TOUR_IDS.observation],
+    });
+  };
+  const performTour = async (actions: readonly TourAction[], isStale: () => boolean) => {
+    for (const action of actions) {
+      if (isStale()) return;
+      switch (action.kind) {
+        case 'preset': {
+          const current = useWorkspace.getState().snapshot;
+          if (!current) throw new Error('導覽：工作區未準備好。');
+          const next = applyTourPreset(current, action.preset, { today });
+          if (!tourPresetReady(next, action.preset)) throw new Error(`導覽：示範資料未能就緒（${action.preset}）。`);
+          useWorkspace.getState().importSnapshot(next);
+          await nextPaint();
+          break;
+        }
+        case 'select': {
+          useWorkspace.getState().selectBuilding(action.buildingId);
+          if (action.buildingId && action.floorId) {
+            useWorkspace.getState().selectFloor(action.floorId);
+            if (action.unitId) useWorkspace.getState().selectUnit(action.unitId);
+          }
+          await nextPaint();
+          break;
+        }
+        case 'sheet': setSheetSnap(action.snap); await nextPaint(); break;
+        case 'finder': setFinderOpen(action.open); break;
+        case 'paper': {
+          if (!action.open) { setPaperOpen(false); setPaperFocus(undefined); setPaperBuildingId(undefined); break; }
+          const snap = useWorkspace.getState().snapshot;
+          if (!snap) throw new Error('導覽：工作區未準備好。');
+          setPaperBuildingId(action.buildingId ?? tourPaperBuildingId(snap));
+          setPaperFocus({ view: action.view, rowIndex: action.rowIndex });
+          setPaperOpen(true);
+          await nextPaint();
+          break;
+        }
+        case 'workbook': {
+          if (action.open) openImport(); else setImportOpen(false);
+          await nextPaint();
+          break;
+        }
+        case 'review': {
+          if (!action.open) {
+            setImportReview(undefined); setPendingSnapshot(undefined); setImportBaseline(undefined);
+            setImportSample(false); importSource.current = undefined; importOverride.current = {};
+            break;
+          }
+          // 内置样表：不开文件选择器、不联网取轮廓、不合并（confirmImport 在导览期间一律拒绝）。
+          const { REGRESSION_SAMPLES, sampleBuffer } = await import('../imports/samples');
+          const sample = REGRESSION_SAMPLES.find(item => item.id === 'careflow-six-sheet/success') ?? REGRESSION_SAMPLES[0];
+          if (!sample) throw new Error('導覽：找不到內置樣表。');
+          await parseFile(sampleBuffer(sample), '示範樣表.xlsx', undefined, true, { skipOutlines: true });
+          await nextPaint();
+          break;
+        }
+        case 'adding': {
+          if (action.open) await openAddingPanel();
+          else { setTourAdding(false); if (tourProbe.visible(ADD_PANEL)) await closeAddingPanel(); }
+          break;
+        }
+        case 'add-draft': {
+          if (action.remount) await remountAddingPanel(action.draft);
+          else setTourDraft(action.draft);
+          await nextPaint();
+          break;
+        }
+        case 'structure': setTourStructure({ editing: action.editing, splitUnitId: action.splitUnitId }); await nextPaint(); break;
+        case 'record': {
+          if (action.open) openTourRecord(action.unitId); else setEditTarget(undefined);
+          await nextPaint();
+          break;
+        }
+        case 'record-scroll': {
+          await nextPaint(); await nextPaint();
+          const field = document.querySelector<HTMLElement>(`[data-choice="${action.field}"]`)
+            ?? document.querySelector<HTMLElement>(`[name="${action.field}"]`);
+          if (!field) break;
+          // 「更多」折叠区里的栏位（例如相片／证据）要先展开才看得到。
+          const details = field.closest('details');
+          if (details) details.open = true;
+          field.scrollIntoView({ block: 'center' });
+          break;
+        }
+        case 'filter': setQuery(action.query); setFilter(action.followUp ? 'FOLLOWUP' : 'ALL'); break;
+        case 'settings': {
+          if (action.open) account?.openSettings(); else account?.closeSettings?.();
+          await nextPaint();
+          break;
+        }
+        case 'menu': {
+          // 只把右上角選單展開或收起，不點選單裡的任何一項。
+          const menu = document.querySelector('details.account-menu');
+          if (menu instanceof HTMLDetailsElement) menu.open = action.open;
+          await nextPaint();
+          break;
+        }
+      }
+    }
+  };
+  const captureTour = (): TourCaptured => {
+    const store = useWorkspace.getState();
+    const snap = store.snapshot;
+    if (!snap) throw new Error('導覽：工作區未準備好。');
+    return {
+      snapshot: cloneWorkspaceSnapshot(snap),
+      ui: {
+        selectedBuildingId: store.selectedBuildingId, selectedFloorId: store.selectedFloorId, selectedUnitId: store.selectedUnitId,
+        expanded: store.expanded,
+        query, followUp: filter === 'FOLLOWUP', sheetSnap, finderOpen,
+        importOpen, paperOpen, settingsOpen: Boolean(account?.settingsOpen),
+        paperBuildingId, paperFocus,
+        addingOpen: tourProbe.visible(ADD_PANEL), structureEditing: tourProbe.visible(STRUCTURE_BAR),
+        importReview, importPending: pendingSnapshot, importBaseline, importSample,
+        importSource: importSource.current, importOverride: importOverride.current,
+        editTarget: editTargetRef.current, draft: trialFormRef.current,
+      },
+    };
+  };
+  const restoreTour = (captured: TourCaptured) => {
+    const { ui, snapshot } = captured;
+    const applySelection = () => {
+      useWorkspace.getState().selectBuilding(ui.selectedBuildingId);
+      if (ui.selectedBuildingId && ui.selectedFloorId) {
+        useWorkspace.getState().selectFloor(ui.selectedFloorId);
+        if (ui.selectedUnitId) useWorkspace.getState().selectUnit(ui.selectedUnitId);
+      }
+      if (useWorkspace.getState().expanded !== ui.expanded) useWorkspace.getState().toggleExpanded();
+    };
+    // 整份替换：示范记录与跟进一条不留。
+    useWorkspace.getState().importSnapshot(cloneWorkspaceSnapshot(snapshot));
+    setTourDraft(undefined); setTourAdding(false); setTourStructure({ editing: ui.structureEditing });
+    setPaperFocus(ui.paperFocus); setPaperBuildingId(ui.paperBuildingId);
+    setImportReview(ui.importReview as ImportReview | undefined);
+    setPendingSnapshot(ui.importPending as OutreachSnapshot | undefined);
+    setImportBaseline(ui.importBaseline as OutreachSnapshot | undefined);
+    setImportSample(ui.importSample);
+    importSource.current = ui.importSource as { buffer: ArrayBuffer; fileName: string } | undefined;
+    importOverride.current = (ui.importOverride as MappingOverride) ?? {};
+    setImportOpen(ui.importOpen);
+    setPaperOpen(ui.paperOpen);
+    setQuery(ui.query); setFilter(ui.followUp ? 'FOLLOWUP' : 'ALL');
+    setFinderOpen(ui.finderOpen); setSheetSnap(ui.sheetSnap);
+    trialFormRef.current = (ui.draft as TrialFormState | null) ?? null;
+    setEditTarget(ui.editTarget as EditTarget | undefined);
+    if (ui.settingsOpen) account?.openSettings(); else account?.closeSettings?.();
+    // 新增面板是 MapScene 的内部状态：开着就选中大厦让它收起，没有开就按进入前的样子重开。
+    if (tourProbe.visible(ADD_PANEL)) void closeAddingPanel().then(applySelection);
+    else { applySelection(); if (ui.addingOpen) void openAddingPanel(); }
+  };
+  /** 同事有未保存的表单（记录编辑器、汇入工作台）时，导览要等人存好或取消，不能抢走焦点或重置草稿。 */
+  const tourBusy = () => Boolean(editTargetRef.current) || importOpen;
+  const tourControls: TourControls = { capture: captureTour, restore: restoreTour, perform: performTour, probe: tourProbe, busy: tourBusy };
   const exportBlank = async () => {
     try {
       const [{ exportWorkflowWorkbook }, { blankSnapshot }] = await Promise.all([import('../data/workflowWorkbook'), import('../data/blankSnapshot')]);
@@ -474,29 +705,6 @@ export default function App() {
     if (await downloadWorkbook()) setToast('Excel 已準備，已交由瀏覽器下載。');
     else setImportError('Excel 匯出失敗，請重試。');
   };
-
-  /*
-   * What the screen shows, for the practice tour. The tour reads the workspace instead of
-   * driving it: nothing here selects a building, opens a panel or switches a tab on the
-   * person's behalf, and no step advances on a click or a timer (src/app/memberTourSteps.ts).
-   */
-  const settingsOpen = account?.settingsOpen === true;
-  /*
-   * The trial's settings page is drawn beside this app rather than inside it, so whether its
-   * contact note is really on screen is read from the page itself, not assumed from the flag.
-   */
-  const [contactHintVisible, setContactHintVisible] = useState(false);
-  useEffect(() => {
-    if (!settingsOpen) { setContactHintVisible(false); return; }
-    const read = () => setContactHintVisible(Boolean(document.querySelector<HTMLElement>('.trial-contact')?.offsetParent));
-    read();
-    const frame = window.requestAnimationFrame(read);
-    return () => window.cancelAnimationFrame(frame);
-  }, [settingsOpen]);
-  const tourFacts = useMemo<TourFacts>(() => ({
-    importOpen, importPreviewed: Boolean(importReview), importSample, filter, query, editorOpen: Boolean(editTarget),
-    settingsOpen, contactHintVisible, floating, sheetSnap, selectedBuildingId, selectedUnitId, addedBuildingId, addedBy, selectionSeq, finderOpen,
-  }), [importOpen, importReview, importSample, filter, query, editTarget, settingsOpen, contactHintVisible, floating, sheetSnap, selectedBuildingId, selectedUnitId, addedBuildingId, addedBy, selectionSeq, finderOpen]);
 
   const finder = <aside className={`district-sidebar ${hasDistrictDemo ? 'is-expanded-demo' : ''} ${finderOpen ? 'is-open' : ''}`} aria-label="外展大廈清單">
     <button type="button" className="finder-bar" aria-expanded={floating ? finderOpen : sheetSnap !== 'collapsed'} aria-controls="finder-body" onClick={() => floating ? setFinderOpen(!finderOpen) : setSheetSnap(sheetSnap === 'collapsed' ? 'half' : 'collapsed')}>
@@ -528,8 +736,8 @@ export default function App() {
       {snapshot && <div className="sidebar-footer"><button onClick={openImport}><FileSpreadsheet size={16} />紙本與 Excel</button></div>}
     </div>
   </aside>;
-  const detail = snapshot && selectedBuildingId ? <BuildingDetail overlapPeers={overlaps.peers.get(selectedBuildingId)} onSelectBuilding={id => { pickBuilding(id); setSheetSnap('half'); }} snapshot={snapshot} selectedBuildingId={selectedBuildingId} selectedFloorId={selectedFloorId} selectedUnitId={selectedUnitId} onBack={() => { pickBuilding(); setSheetSnap('half'); }} onSelectFloor={pickFloor} onSelectUnit={pickUnit} onToggleTag={workspace.setTag} onFollowUpAction={workspace.actOnFollowUp} onStartObservation={startObservation} onStructureChange={features.structureEditing ? change => { const result = workspace.changeStructure(change); if ('error' in result) return result.error; setToast(result.message); return undefined; } : undefined} onBackup={downloadWorkbook} onWithdrawObservation={withdrawObservation} canWithdraw={canWithdraw} canDeleteStructure={may.mayRemoveStructure} /> : undefined;
-  const observationEditor = editTarget && editorTargetLabel ? <ObservationEditor open trialForm={temporary ? trialForm : undefined} variant={floating ? 'dialog' : 'sheet'} targetLabel={editorTargetLabel} subjectId={editTarget.unitIds ? undefined : editTarget.unitId ?? editTarget.buildingId} subjectType={editTarget.unitId ? 'UNIT' : 'BUILDING'} batch={editTarget.unitIds ? { units: editTarget.unitIds.length } : undefined} selectedUnits={editorUnits} onRemoveUnit={editTarget.unitIds ? removeBatchUnit : undefined} onChangeContext={() => setSheetSnap('half')} optionPrefs={workspace.optionPrefs} defaultCoverage={editDefaults.coverage} defaultAssessment={editDefaults.assessment} onClose={closeEditor} onSubmit={saveObservation} /> : undefined;
+  const detail = snapshot && selectedBuildingId ? <BuildingDetail overlapPeers={overlaps.peers.get(selectedBuildingId)} onSelectBuilding={id => { pickBuilding(id); setSheetSnap('half'); }} snapshot={snapshot} selectedBuildingId={selectedBuildingId} selectedFloorId={selectedFloorId} selectedUnitId={selectedUnitId} onBack={() => { pickBuilding(); setSheetSnap('half'); }} onSelectFloor={pickFloor} onSelectUnit={pickUnit} onToggleTag={workspace.setTag} onFollowUpAction={workspace.actOnFollowUp} onStartObservation={startObservation} onStructureChange={features.structureEditing ? change => { const result = workspace.changeStructure(change); if ('error' in result) return result.error; setToast(result.message); return undefined; } : undefined} onBackup={downloadWorkbook} onWithdrawObservation={withdrawObservation} canWithdraw={canWithdraw} canDeleteStructure={may.mayRemoveStructure} tourStructure={tourStructure} /> : undefined;
+  const observationEditor = editTarget && editorTargetLabel ? <ObservationEditor open variant={floating ? 'dialog' : 'sheet'} targetLabel={editorTargetLabel} subjectId={editTarget.unitIds ? undefined : editTarget.unitId ?? editTarget.buildingId} subjectType={editTarget.unitId ? 'UNIT' : 'BUILDING'} batch={editTarget.unitIds ? { units: editTarget.unitIds.length } : undefined} selectedUnits={editorUnits} onRemoveUnit={editTarget.unitIds ? removeBatchUnit : undefined} onChangeContext={() => setSheetSnap('half')} optionPrefs={workspace.optionPrefs} defaultCoverage={editDefaults.coverage} defaultAssessment={editDefaults.assessment} trialForm={temporary ? trialFormRef : undefined} onClose={closeEditor} onSubmit={saveObservation} /> : undefined;
   const toastNotice = toast ? <div className="toast" key={toast} role="status"><Check size={17} /><span>{toast}</span><button aria-label="關閉提示" onClick={() => setToast('')}><X size={16} /></button></div> : undefined;
   const syncLabel = preview ? '本頁暫存' : workspace.syncMode === 'LOCAL_ONLY' ? '只存在這部裝置'
     : workspace.syncStatus === 'SYNCED' ? '已同步'
@@ -543,9 +751,14 @@ export default function App() {
         ? '本機副本仍然保留，但伺服器未確認目前改動；請查看錯誤提示並重試。'
         : '改動已儲存在這部裝置，正在等待伺服器確認；尚未確認前不能當作其他裝置可見。';
   const headerStatus = <span className="demo-badge"><span />示範資料{account && <b className={`sync-place is-${workspace.syncStatus.toLowerCase()}`} title={syncTitle}>· {syncLabel}</b>}</span>;
+  // 会员试用的角色标签与管理员试用页（TrialPreview）同一写法；正式账号不传，沿用账号自己的角色。
+  const memberRoleLabel = preview && account?.role === 'MEMBER' ? '員工試用 · 虛構資料' : undefined;
+  // 設定頁開着的時候（帳號選單 →「設定」）：工作台與各對話框收起，換成設定頁的宿主；
+  // 頭部的帳號選單留著，導覽第 27 屏才看得到它。
+  const settingsOpen = account?.settingsOpen === true;
   const headerActions = <>
     <button ref={helpButtonRef} className="help-button icon-button" aria-label="示範說明" aria-expanded={helpOpen} aria-controls="demo-help" onClick={() => setHelpOpen(!helpOpen)}><CircleHelp size={19} /></button>
-    <AccountMenu />
+    <AccountMenu roleLabel={memberRoleLabel} />
     {snapshot && photoIntake && <button className="photo-entry" onClick={() => setPhotoOpen(true)}><Camera size={16} />照片回錄</button>}
     {/* No switch, no entry (2026-11-02, docs/UI_PERMISSIONS.md 6.2). The task list can still
         be reached from the sidebar's 「待跟進」 tab, so hiding this loses no data — it only
@@ -559,27 +772,21 @@ export default function App() {
     {snapshot && aiAssistant && <button type="button" role="menuitem" className="mobile-account-action" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); setAiOpen(true); }}><Sparkles size={17} />AI 助手與任務</button>}
   </>;
 
-  return <div className="app-shell">
+  return <div className="app-shell" data-import-sample={importSample ? 'true' : undefined}>
     <header className="app-header">
       <a className="brand" href="#" onClick={e => { e.preventDefault(); pickBuilding(); }} aria-label="CareFlow 街區總覽"><span className="brand-symbol"><Footprints size={21} strokeWidth={1.8} /></span><strong>CareFlow<span>Atlas</span></strong></a>
       {floating ? <>
         <span className="cf-caps app-header__place">西營盤 · Sai Ying Pun · 外展工作台</span>
         {headerStatus}
         {headerActions}
-      </> : <AccountMenu>{mobileAccountExtras}</AccountMenu>}
+      </> : <AccountMenu roleLabel={memberRoleLabel}>{mobileAccountExtras}</AccountMenu>}
     </header>
+    {settingsOpen ? <main className="workspace account-settings-host" style={{ display: 'block', overflow: 'auto' }} /> : <>
     <main className={`workspace ${selectedBuildingId ? 'has-selection' : ''}`}>
       {floating && finder}
       <section className="spatial-workspace" aria-label="街區探索">
         <div className="map-topbar"><div><MapPin size={15} /><span>西營盤</span>{selectedBuildingId && <><ChevronRight size={13} /><strong>{snapshot?.buildings.find(b => b.id === selectedBuildingId)?.name}</strong>{selectedFloorId && <><ChevronRight size={13} /><span>{snapshot?.floors.find(f => f.id === selectedFloorId)?.label}</span></>}{selectedUnitId && <><ChevronRight size={13} /><span>{snapshot?.units.find(u => u.id === selectedUnitId)?.label.replace(/^.*? /, '')}</span></>}</>}</div></div>
-        <div className="spatial-content"><Suspense fallback={<div className="map-loading">正在準備地圖…</div>}><MapScene buildings={mapBuildings} searchMatchIds={searchMatchIds} insets={mapInsets} placeSearch={placeSearch} demoPlaces={Boolean(preview)} deviceLocation={deviceLocation.fix} selectedBuildingId={selectedBuildingId} selectedFloorId={selectedFloorId} expanded={expanded} onSelectBuilding={id => { pickBuilding(id); setSheetSnap('half'); }} onBlankClick={() => { if (!floating) setSheetSnap('collapsed'); }} onSelectFloor={pickFloor} onToggleExpanded={workspace.toggleExpanded} onOverview={() => { pickBuilding(); setSheetSnap('half'); }} onSaveFootprint={(id, ring) => { try { workspace.setFootprint(id, ring); setToast('已儲存大廈形狀。記錄沒有改變。'); } catch { setToast('形狀未能儲存，請重試。'); } }} onStartAdding={temporary ? () => { setSheetSnap('collapsed'); setFinderOpen(false); } : undefined}
-          onAddBuilding={(input, source) => { try { const refused = workspace.addBuilding(input); if (!refused) {
-            const id = useWorkspace.getState().selectedBuildingId;
-            if (temporary && id) {
-              setAddedBuildingId(id);
-              setAddedBy(current => ({ ...current, [id]: source }));
-            }
-            setToast(`已新增「${input.name.trim()}」。`); setFinderOpen(false); setSheetSnap('half'); } return refused; } catch { return { error: '未能儲存，請重試。', field: '' }; } }} /></Suspense></div>
+        <div className="spatial-content"><Suspense fallback={<div className="map-loading">正在準備地圖…</div>}><MapScene buildings={mapBuildings} searchMatchIds={searchMatchIds} insets={mapInsets} placeSearch={placeSearch} demoPlaces={Boolean(preview)} tourAdding={tourAdding} tourDraft={tourDraft} deviceLocation={deviceLocation.fix} selectedBuildingId={selectedBuildingId} selectedFloorId={selectedFloorId} expanded={expanded} onSelectBuilding={id => { pickBuilding(id); setSheetSnap('half'); }} onBlankClick={() => { if (!floating) setSheetSnap('collapsed'); }} onSelectFloor={pickFloor} onToggleExpanded={workspace.toggleExpanded} onOverview={() => { pickBuilding(); setSheetSnap('half'); }} onSaveFootprint={(id, ring) => { try { workspace.setFootprint(id, ring); setToast('已儲存大廈形狀。記錄沒有改變。'); } catch { setToast('形狀未能儲存，請重試。'); } }} onAddBuilding={input => { try { const refused = workspace.addBuilding(input); if (!refused) { setToast(`已新增「${input.name.trim()}」。`); setFinderOpen(false); setSheetSnap('half'); } return refused; } catch { return { error: '未能儲存，請重試。', field: '' }; } }} /></Suspense></div>
         {!selectedBuildingId && snapshot && !explored && floating && <div className="map-prompt"><span><Building2 size={19} /></span><div><strong>從一幢大廈開始</strong><p>選擇地圖標記，讓每一層的記錄展開。</p></div><ChevronRight size={18} /></div>}
         {!floating && <MobileSheet temporary={temporary} title={observationEditor ? '記錄今次結果' : detail ? '大廈與單位' : '搜尋／大廈清單'} hasSelection={Boolean(detail)} snap={sheetSnap} onSnapChange={setSheetSnap} list={finder} detail={detail} editor={observationEditor} toast={toastNotice} />}
       </section>
@@ -592,15 +799,21 @@ export default function App() {
       <button type="button" className="storage-banner__close" aria-label="關閉提示" onClick={workspace.dismissStorageError}><X size={16} /></button>
     </div>}
     {floating && toastNotice}
-    {helpOpen && <div ref={helpRef} id="demo-help" className="help-popover" role="region" aria-label="示範說明"><strong>這是一個外展流程示範</strong><p>大廈、住戶及記錄全部虛構。{preview ? '本頁只供練習，重新整理或結束後會重置。若想開啟更多功能，請與 CareFlow 項目組聯絡。' : workspace.syncMode === 'LOCAL_ONLY' ? '目前資料只存在這台設備，同事暫時看不到。' : workspace.syncStatus === 'SYNCED' ? '伺服器已確認目前這份資料，其他裝置可在下次拉取後看到。' : '目前改動先存在這台設備，尚未完成同步；伺服器確認後，其他裝置才可在下次拉取時看到。'}這仍是示範資料，不是正式的機構業務資料庫。</p><h3>顏色</h3><ul className="help-legend">{OUTREACH_STATES.map(state => <li key={state}><i style={{ background: stateColors[state] }} /><b>{stateLabels[state]}</b>{stateLegendNotes[state]}</li>)}</ul><p>「沒有記錄」不等於「沒有發現」：先查看上次結果，再決定下一步。</p><p className="help-credit">地圖底圖由 OpenFreeMap / OpenStreetMap 提供。</p><button onClick={() => setHelpOpen(false)}>知道了</button></div>}
-    <ImportDialog notice={toast.startsWith('Excel 已準備') ? toast : undefined} open={importOpen} review={importReview} loading={importLoading} error={importError} onClose={() => setImportOpen(false)} onFile={loadFile} onLoadDistrict={loadDistrict} onExport={() => void (snapshot ? exportExcel() : exportBlank())} exportLabel={snapshot ? undefined : '下載空白範本'} onPrint={snapshot?.buildings.length ? () => { setImportOpen(false); setPaperOpen(true); } : undefined} onRetry={openImport} onRemap={remapImport} onConfirmReplace={confirmImport} />
+    {helpOpen && <div ref={helpRef} id="demo-help" className="help-popover" role="region" aria-label="示範說明"><strong>這是一個外展流程示範</strong><p>大廈、住戶及記錄全部虛構。{preview ? '本頁只供練習，重新整理或結束後會重置。若想試用管理員功能或開啟更多功能，請與 CareFlow 項目組聯絡。' : workspace.syncMode === 'LOCAL_ONLY' ? '目前資料只存在這台設備，同事暫時看不到。' : workspace.syncStatus === 'SYNCED' ? '伺服器已確認目前這份資料，其他裝置可在下次拉取後看到。' : '目前改動先存在這台設備，尚未完成同步；伺服器確認後，其他裝置才可在下次拉取時看到。'}這仍是示範資料，不是正式的機構業務資料庫。</p><h3>顏色</h3><ul className="help-legend">{OUTREACH_STATES.map(state => <li key={state}><i style={{ background: stateColors[state] }} /><b>{stateLabels[state]}</b>{stateLegendNotes[state]}</li>)}</ul><p>「沒有記錄」不等於「沒有發現」：先查看上次結果，再決定下一步。</p><p className="help-credit">地圖底圖由 OpenFreeMap / OpenStreetMap 提供。</p><button onClick={() => setHelpOpen(false)}>知道了</button></div>}
+    <ImportDialog tourPreview={tourActive} notice={toast.startsWith('Excel 已準備') ? toast : undefined} open={importOpen} review={importReview} loading={importLoading} error={importError} onClose={() => setImportOpen(false)} onFile={loadFile} onLoadDistrict={loadDistrict} onExport={() => void (snapshot ? exportExcel() : exportBlank())} exportLabel={snapshot ? undefined : '下載空白範本'} onPrint={snapshot?.buildings.length ? () => {
+      // 纸本预览叠在汇入工作台之上：工作台保持挂载（滚动位置、核对结果都在），关闭预览后焦点回到这个按钮。
+      setPaperReturnFocus(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      setPaperBuildingId(undefined); setPaperFocus(undefined); setPaperOpen(true);
+    } : undefined} onRetry={openImport} onRemap={remapImport} onConfirmReplace={confirmImport} />
     {workspace.conflictsOpen && workspace.pendingConflicts.length > 0 && <SyncConflictDialog conflicts={workspace.pendingConflicts} onResolve={workspace.resolveConflicts} onDefer={workspace.deferConflicts} />}
     {/* One door for the assistant and the task list: the list is computed on this device,
         so it stays available even when the institution has the AI switch off. */}
     {snapshot && <AiAssistantDialog open={aiOpen} onClose={() => setAiOpen(false)} snapshot={snapshot} orgId={workspace.orgId} viewer={viewer} today={today} aiEnabled={aiAssistant} onOpenTask={openTask} onApplyProposal={features.structureEditing ? workspace.applyLocationProposal : undefined} onWrite={inputs => { const result = workspace.recordBatch(inputs, false); setToast(`已寫入 ${result.saved} 筆由 AI 協助整理的記錄。`); }} />}
-    {paperOpen && snapshot && <PaperForm snapshot={snapshot} buildingId={selectedBuildingId} onClose={() => setPaperOpen(false)} />}
+    {paperOpen && snapshot && <PaperForm snapshot={snapshot} buildingId={paperBuildingId ?? selectedBuildingId} tourFocus={paperFocus} returnFocusTo={paperReturnFocus} onClose={() => { setPaperOpen(false); setPaperReturnFocus(null); setPaperFocus(undefined); setPaperBuildingId(undefined); }} />}
     {snapshot && photoIntake && workspace.operator && <PhotoIntake key={workspace.operator.accountId} onApplyProposal={features.structureEditing ? workspace.applyLocationProposal : undefined} open={photoOpen} snapshot={snapshot} operator={workspace.operator} onClose={() => setPhotoOpen(false)} onSave={workspace.savePhotoPages} onView={(buildingId, unitId) => { pickBuilding(buildingId); if (unitId) pickUnit(unitId); setFinderOpen(false); }} />}
     {floating && observationEditor}
-    {preview && account?.role === 'MEMBER' && <MemberTour paused={paperOpen || helpOpen} snapshot={snapshot} facts={tourFacts} floating={floating} guide={preview.guide} replay={preview.replay} imported={importedSnapshot} />}
+    </>}
+    {/* 员工导览只在员工试用页出现；管理员试用页（src/auth/TrialPreview.tsx）有自己的导览。 */}
+    {preview && account?.role === 'MEMBER' && <MemberTour guide={preview.guide} replaySeq={tourSignal?.replaySeq ?? 0} controls={tourControls} onActiveChange={setTourActive} />}
   </div>;
 }

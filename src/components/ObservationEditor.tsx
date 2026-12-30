@@ -60,8 +60,10 @@ export interface ObservationDraft {
   confirmNoSubdivision?: boolean;
 }
 
-// One trial edit only. Moving between the phone sheet and desktop dialog
-// remounts the form, so retain its values in the parent until save or cancel.
+/**
+ * One trial edit only. Moving between the phone sheet and desktop dialog remounts the form, so
+ * retain its values in the parent until save or cancel.
+ */
 export interface TrialFormState {
   fields: DependentFields;
   category: string;
@@ -70,8 +72,9 @@ export interface TrialFormState {
 }
 
 export interface ObservationEditorProps {
-  trialForm?: RefObject<TrialFormState | null>;
   open: boolean;
+  /** 試填草稿：父層保存、重掛載後交回來（預填欄位與「更多」開合），不代替人儲存。 */
+  trialForm?: RefObject<TrialFormState | null>;
   targetLabel: string;
   subjectId?: string;
   subjectType?: "UNIT" | "BUILDING";
@@ -175,6 +178,8 @@ export function ObservationEditor({ open, trialForm, targetLabel, subjectId, bat
   useLayoutEffect(() => {
     if (!open) return;
     const draft = trialForm?.current;
+    // Reset when the dialog opens, so a finished entry never seeds the next one; a draft the
+    // parent kept across a remount is put back instead of thrown away.
     setFields(draft?.fields ?? seedFields(defaultCoverage, defaultAssessment));
     setCategory(draft?.category ?? ""); setError(""); setInvalidField("");
     if (!draft || !formRef.current) return;
@@ -282,9 +287,11 @@ export function ObservationEditor({ open, trialForm, targetLabel, subjectId, bat
   };
 
   const form = (
-      <form ref={formRef} data-invalid={invalidField || undefined} className={`cf-editor${variant === 'sheet' ? ' cf-editor--sheet' : ''}`} onSubmit={submit} noValidate>
+      <form ref={formRef} className={`cf-editor${variant === 'sheet' ? ' cf-editor--sheet' : ''}`} onSubmit={submit} noValidate>
         <header className={`cf-dialog__header${variant === 'sheet' ? ' cf-editor__context' : ''}`}><div><span className="cf-eyebrow">記錄今次結果</span><div className="cf-editor__target"><h2 id="observation-title">{targetLabel}</h2>{variant === 'sheet' && onChangeContext && <button type="button" className="cf-editor__change" onClick={onChangeContext}>更改</button>}</div>{variant === 'sheet' && selectedUnits && <ul className="cf-editor__selected" aria-label="本次已選單位">{selectedUnits.map(unit => <li key={unit.id}><span>{unit.label}</span>{onRemoveUnit && <button type="button" aria-label={`取消本次 ${unit.label}`} onClick={() => onRemoveUnit(unit.id)}><X size={14} /></button>}</li>)}</ul>}</div><button type="button" className="cf-icon-button" onClick={close} aria-label="關閉"><X /></button></header>
-        <div data-practice="record" />
+        {/* The one scrolling part of the form: the header above and the action bar below stay put,
+            so the close and save keys are visible however long the answers are. */}
+        <div className="cf-editor__body">
         {/* One batch writes the same result to every picked unit. A follow-up filled here is
             also written once per picked unit, so a batch visit can leave each door its own
             task; leaving it blank writes none, exactly like a single record (2026-11-15). */}
@@ -330,8 +337,11 @@ export function ObservationEditor({ open, trialForm, targetLabel, subjectId, bat
           </div>
           <div className="cf-form-grid"><label><span>負責人</span><input name="assignee" /></label><label className="cf-field--wide"><span>時間原話／待確認</span><input name="timingNote" placeholder="例如：翌日午後，實際日期待確認" /></label></div>
         </details>
+        {/* 提示在錯誤條之上，儲存鍵在錯誤條之下：錯誤條夾在兩者之間，貼着捲動區底邊，不會蓋住儲存鍵。 */}
+        <p className="cf-editor__hint">儲存後舊記錄仍會保留。</p>
         {error && !["coverageStatus", "housingAssessment", "sourceType"].includes(invalidField) && <p role="alert" className="cf-error"><AlertCircle size={17} />{error}</p>}
-        <footer className="cf-dialog__footer"><span>儲存後舊記錄仍會保留。</span><div><button type="button" className="cf-button cf-button--ghost" onClick={close}>取消</button><button className="cf-button cf-button--primary" disabled={saving}><Save size={17} />{saving ? "儲存中…" : "儲存記錄"}</button></div></footer>
+        </div>
+        <footer className="cf-dialog__footer"><div data-practice="record" /><div><button type="button" className="cf-button cf-button--ghost" onClick={close}>取消</button><button className="cf-button cf-button--primary" disabled={saving}><Save size={17} />{saving ? "儲存中…" : "儲存記錄"}</button></div></footer>
       </form>
   );
   if (variant === 'sheet') return <section className="cf-observation-sheet" aria-labelledby="observation-title">{form}</section>;

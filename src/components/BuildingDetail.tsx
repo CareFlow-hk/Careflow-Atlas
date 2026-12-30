@@ -28,7 +28,9 @@ export interface BuildingDetailProps { snapshot: OutreachSnapshot; selectedBuild
    */
   canDeleteStructure?: boolean;
   overlapPeers?: readonly { id: string; name: string }[];
-  onSelectBuilding?: (id: string) => void; }
+  onSelectBuilding?: (id: string) => void;
+  /** 導覽要打開結構編輯／劏房面板時用：只同步面板開關狀態，不改資料；undefined 不干預。 */
+  tourStructure?: { editing: boolean; splitUnitId?: string }; }
 
 const floorLabelOf = (snapshot: OutreachSnapshot, unit: Unit) => snapshot.floors.find(floor => floor.id === unit.floorId)?.label;
 const formatDay = (value: string) => new Intl.DateTimeFormat("zh-HK", { month: "short", day: "numeric" }).format(new Date(value.length === 10 ? `${value}T12:00:00` : value));
@@ -63,6 +65,13 @@ export function BuildingDetail(props: BuildingDetailProps) {
      once per render: the bar shows the count before the click, not only in the question after. */
   const pickedImpact = useMemo(() => (chosen.length ? structureImpact(snapshot, { kind: "removeUnits", unitIds: chosen }) : undefined), [snapshot, chosen]);
   useEffect(() => { setEditing(false); setSplitTarget(undefined); setPending(undefined); setChosen([]); setMultiSelect(false); }, [selectedBuildingId]);
+  /* 導覽：草稿有值時把結構編輯／劏房面板同步成草稿的狀態（只開關面板，不改資料）。草稿的兩個值
+     都沒變就不再動作；undefined 不干預，面板照舊由人開關，選中大廈時的重設也照舊。 */
+  const tourEditing = props.tourStructure?.editing, tourSplitUnitId = props.tourStructure?.splitUnitId;
+  useEffect(() => {
+    if (tourEditing === undefined) return;
+    setEditing(tourEditing); setSplitTarget(tourSplitUnitId);
+  }, [tourEditing, tourSplitUnitId]);
   /*
    * The structure can change under a selection: ＋／－, ✕ on a floor, or a split all rewrite the
    * units while the pick is still held. An id that no longer names anything would go on counting
@@ -189,7 +198,7 @@ export function BuildingDetail(props: BuildingDetailProps) {
     // A single picked unit is just the selection, which already has its own mark.
     const picked = selectionActive && chosen.includes(unit.id);
     const label = `${unit.label} · ${stateLabels[unitStateValue]}${tasks ? ` · ${tasks} 項待跟進` : ""}${clue ? ` · ${clueLabels[clue]}` : ""}${editing ? " · 設定劏房間數" : ""}${picked ? " · 已選" : ""}`;
-    return <button key={unit.id} data-practice-unit={unit.id} role="gridcell" className={`cf-cell is-${unitStateValue.toLowerCase()}${active ? " is-selected" : ""}${room ? " is-room" : ""}${picked ? " is-picked" : ""}`}
+    return <button key={unit.id} role="gridcell" className={`cf-cell is-${unitStateValue.toLowerCase()}${active ? " is-selected" : ""}${room ? " is-room" : ""}${picked ? " is-picked" : ""}`}
       style={{ "--cf-state": stateColors[unitStateValue] } as CSSProperties} aria-label={label} title={label} aria-pressed={multiSelect ? picked : active} onClick={event => pick(unit, event)}>
       {tasks > 0 && <span className="cf-cell__task">↻{tasks > 1 ? tasks : ""}</span>}{!room && clueMark(clue)}
     </button>;

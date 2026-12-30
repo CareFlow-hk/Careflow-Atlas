@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { moveSheetSnap, nextSheetSnap, resolveSheetSnap, type MobileSheetSnap } from './mobileSheetState';
 
@@ -24,6 +24,29 @@ export function MobileSheet({ temporary, snap, onSnapChange, title, hasSelection
   const [dragging, setDragging] = useState(false);
   const activePane = snap === 'expanded' && editor ? 'editor' : hasSelection ? 'detail' : 'list';
   const editing = Boolean(editor);
+  const listPane = useRef<HTMLDivElement>(null);
+  // Only the result list scrolls. The fixed bars take a faint shadow while rows sit beneath them,
+  // and drop it again once nothing is left above or below the scrollport.
+  const [listShadow, setListShadow] = useState({ under: false, more: false });
+  const measureList = useCallback(() => {
+    const scroller = listPane.current?.querySelector<HTMLElement>('.building-list');
+    const under = Boolean(scroller && scroller.scrollTop > 1);
+    const more = Boolean(scroller && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1);
+    setListShadow(current => (current.under === under && current.more === more ? current : { under, more }));
+  }, []);
+  useEffect(() => {
+    const pane = listPane.current;
+    if (!pane) return;
+    // Scroll events do not bubble, so listen in the capture phase for the inner result list.
+    pane.addEventListener('scroll', measureList, { capture: true, passive: true });
+    const mutations = new MutationObserver(measureList);
+    mutations.observe(pane, { childList: true, subtree: true });
+    // The drawer changing height (a snap, the keyboard, rotation) changes how much is left below.
+    const resizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measureList) : undefined;
+    resizes?.observe(pane);
+    measureList();
+    return () => { pane.removeEventListener('scroll', measureList, { capture: true }); mutations.disconnect(); resizes?.disconnect(); };
+  }, [activePane, measureList]);
 
   const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -57,7 +80,7 @@ export function MobileSheet({ temporary, snap, onSnapChange, title, hasSelection
   const style: CSSProperties = { '--sheet-drag-y': `${dragOffset}px` } as CSSProperties;
   const actionLabel = snap === 'expanded' ? '收起到半屏' : snap === 'half' ? '展開記錄面板' : editing ? '返回未保存的記錄' : hasSelection ? '展開大廈詳情' : '展開大廈清單';
 
-  return <section className={`cf-mobile-sheet is-${snap}${dragging ? ' is-dragging' : ''}`} style={style} aria-label="手機工作面板">
+  return <section className={`cf-mobile-sheet is-${snap}${dragging ? ' is-dragging' : ''}${listShadow.under ? ' is-list-scrolled' : ''}${listShadow.more ? ' has-list-more' : ''}`} style={style} aria-label="手機工作面板">
     <button
       type="button"
       className="cf-mobile-sheet__handle"
@@ -78,10 +101,11 @@ export function MobileSheet({ temporary, snap, onSnapChange, title, hasSelection
       <span className="cf-mobile-sheet__title"><strong>{title}</strong><small>{editing && snap === 'collapsed' ? (temporary ? '草稿只在本頁保留' : '草稿保留在這部裝置') : snap === 'collapsed' ? '點按或向上滑動' : '上下滑動調整面板'}</small></span>
       {snap === 'expanded' ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
     </button>
+    {/* 導覽停靠位：空的時候不佔版面，不會把底部按鈕擠出去。 */}
     {temporary && <div data-practice="sheet" />}
     {toast && <div className="cf-mobile-sheet__notice">{toast}</div>}
     <div className="cf-mobile-sheet__panes" id="cf-mobile-sheet-panes">
-      <div className="cf-mobile-sheet__pane" hidden={activePane !== 'list'}>{list}</div>
+      <div className="cf-mobile-sheet__pane cf-mobile-sheet__pane--list" ref={listPane} hidden={activePane !== 'list'}>{list}</div>
       <div className="cf-mobile-sheet__pane" hidden={activePane !== 'detail'}>{detail}</div>
       <div className="cf-mobile-sheet__pane cf-mobile-sheet__pane--editor" hidden={activePane !== 'editor'}>{editor}</div>
     </div>
