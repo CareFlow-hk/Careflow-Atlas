@@ -169,6 +169,7 @@ export default function App() {
     setGuideFlags(current => (current[key] ? current : { ...current, [key]: true }));
   };
   const [guideActive, setGuideActive] = useState(false);
+  const [guideStep, setGuideStep] = useState<string | null>(null);
   const guideSelectedRoom = Boolean(snapshot && selectedUnitId && snapshot.units.some(unit => unit.id === selectedUnitId && unit.parentUnitId));
   const guideFlagsWithRoom = useMemo<GuideFlags>(() => ({ ...guideFlags, selectedRoom: guideSelectedRoom }), [guideFlags, guideSelectedRoom]);
   const handleGuideActiveChange = (active: boolean) => { setGuideActive(active); };
@@ -188,6 +189,10 @@ export default function App() {
     query.addEventListener('change', change);
     return () => query.removeEventListener('change', change);
   }, []);
+  // 手機到「新增大廈」一步（包括重新載入後）時，收起大廈清單，露出地圖上的加號。
+  useEffect(() => {
+    if (!floating && guideStep === 'add-building') setSheetSnap('collapsed');
+  }, [floating, guideStep]);
   // A phone keyboard can leave the layout viewport taller than the visible one. Only the
   // mobile shell consumes these variables; desktop sizing and all business state stay put.
   useEffect(() => {
@@ -307,7 +312,8 @@ export default function App() {
     setImportOpen(false);
     // 手機導覽從 Excel 回到地圖時，收起大廈清單，露出「新增大廈」。
     if (guidedChoices && !floating && !selectedBuildingId && !editTarget
-      && guideFlags.exported && guideFlags.demoLoaded && !guideFlags.buildingAdded) {
+      && (guideStep === 'add-building'
+        || (guideFlags.exported && guideFlags.demoLoaded && !guideFlags.buildingAdded))) {
       setSheetSnap('collapsed');
     }
   };
@@ -643,6 +649,6 @@ export default function App() {
     {floating && observationEditor}
     </>}
     {/* 员工导览只在员工试用页出现；管理员试用页（src/auth/TrialPreview.tsx）有自己的导览。 */}
-    {preview && account?.role === 'MEMBER' && <MemberTour guide={preview.guide} replaySeq={guideReplay} flags={guideFlagsWithRoom} onActiveChange={handleGuideActiveChange} />}
+    {preview && account?.role === 'MEMBER' && <MemberTour guide={preview.guide} replaySeq={guideReplay} flags={guideFlagsWithRoom} onActiveChange={handleGuideActiveChange} onStepChange={setGuideStep} />}
   </div>;
 }

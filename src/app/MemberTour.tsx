@@ -4,7 +4,7 @@
  *  - 每一步都講清楚「這個功能是甚麼」和「同事現在要自己做的動作」；
  *  - 桌面與手機各有操作指示，卡片會依螢幕寬度選用；
  *  - 卡片只觀察畫面（DOM）與 App 記下的成功旗標，不會替同事按任何真實控件，
- *    不自動捲動、不自動聚焦、不自動送出行動；
+ *    不自動聚焦、不自動送出行動（只有手機第 14 步會把小房移到看得見的位置）；
  *  - 卡片會在目前這一步要按的控件外加一個醒目的外框；
  *  - 只有需要同事確認閱讀的步驟（下一步／知道了）才有按鈕；
  *  - 同事退出導覽後，畫面仍保留工作，並顯示「返回導覽」按鈕，可以接回剛才那一步。
@@ -27,6 +27,8 @@ export interface MemberTourProps {
   flags: GuideFlags;
   /** 導覽是否在畫面上（退出時為 false，但試用旗標會保留，讓同事可以返回）。 */
   onActiveChange?: (active: boolean) => void;
+  /** 目前停在哪一步（退出時為 null）；給工作台配合步數收起遮擋的圖層。 */
+  onStepChange?: (stepId: string | null) => void;
 }
 
 export interface GuideCardProps {
@@ -238,7 +240,8 @@ function resolveResumeTarget(slot: TourSlot): HTMLElement | null {
 
 export function GuideCard({ step, index, total, phone, signals, onNext, onExit }: GuideCardProps) {
   const instruction = phone && step.instructionMobile ? step.instructionMobile : step.instruction;
-  const recovery = recoveryMessage(step.slot, signals);
+  // 「選劏房」要求離開編輯模式；不要再顯示「請按編輯結構重新進入」的提示。
+  const recovery = step.id === 'pick-room' ? '' : recoveryMessage(step.slot, signals);
   const onNextClick = (event: MouseEvent<HTMLButtonElement>) => {
     // 連按只算一次：按鈕完成後就換步（或結束），第二下不會多走一步。
     if (event.detail > 1) return;
@@ -282,7 +285,7 @@ export function GuideCard({ step, index, total, phone, signals, onNext, onExit }
   );
 }
 
-export function MemberTour({ guide, replaySeq = 0, flags, onActiveChange }: MemberTourProps) {
+export function MemberTour({ guide, replaySeq = 0, flags, onActiveChange, onStepChange }: MemberTourProps) {
   const phone = usePhoneLayout();
   const [restored] = useState(() => (guide > 0 ? undefined : readTourProgress()));
   const [active, setActive] = useState(() => (guide > 0 ? true : restored?.active ?? false));
@@ -303,6 +306,8 @@ export function MemberTour({ guide, replaySeq = 0, flags, onActiveChange }: Memb
   const startedRef = useRef({ guide, replaySeq });
   const activeChangeRef = useRef(onActiveChange);
   activeChangeRef.current = onActiveChange;
+  const stepChangeRef = useRef(onStepChange);
+  stepChangeRef.current = onStepChange;
   const focusRef = useRef<HTMLElement | null>(null);
 
   // 什麼時候開始／重看：新掃碼（guide 由 0 變正），或同事按了「重看導覽」。
@@ -353,6 +358,12 @@ export function MemberTour({ guide, replaySeq = 0, flags, onActiveChange }: Memb
         setIndex(next);
       }
       const step = GUIDE_STEPS[next] ?? GUIDE_STEPS[GUIDE_STEPS.length - 1];
+      // 手機在「選劏房」這一步離開編輯後，剛分出的劏房有時被底部記錄按鈕蓋住；
+      // 只在這一步把它移到看得見的位置，其他步驟不自動捲動。
+      if (phoneRef.current && step.id === 'pick-room' && !nextSignals.structureOpen) {
+        const room = document.querySelector<HTMLElement>('.cf-matrix .cf-cell.is-room');
+        if (room && !isHitVisible(room)) room.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
       setTarget(current => {
         const resolved = resolveGuideTarget(step.slot);
         return current === resolved ? current : resolved;
@@ -378,6 +389,11 @@ export function MemberTour({ guide, replaySeq = 0, flags, onActiveChange }: Memb
   }, [active]);
 
   const step = GUIDE_STEPS[index] ?? GUIDE_STEPS[GUIDE_STEPS.length - 1];
+
+  // 告訴工作台目前停在哪一步；工作台據此在「新增大廈」一步收起手機清單。
+  useEffect(() => {
+    stepChangeRef.current?.(active ? step.id : null);
+  }, [active, step.id]);
 
   if (!active) {
     if (!exited) return null;
