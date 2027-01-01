@@ -275,8 +275,8 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
       {/* 選好位置後收起搜尋框與結果：下面只留名稱、地址，需要時再按「重新搜尋」。 */}
       {search && !picked && <form className="add-building__search" role="search" onSubmit={submitSearch}>
         <label htmlFor="add-building-search">大廈名稱或地址</label>
-        <div className="add-building__search-row" data-guide="search-building">
-          <input id="add-building-search" value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder={searchPlaceholder ?? '例如：福滿大廈、下鄉道 3 號'} aria-label="大廈名稱或地址" />
+        <div className="add-building__search-row">
+          <input id="add-building-search" data-guide="search-building" value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder={searchPlaceholder ?? '例如：福滿大廈、下鄉道 3 號'} aria-label="大廈名稱或地址" />
           <button type="submit" disabled={box.searching || box.query.trim().length < 2}>{box.searching ? '搜尋中…' : '搜尋'}</button>
         </div>
       </form>}
