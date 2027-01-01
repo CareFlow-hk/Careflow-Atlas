@@ -144,9 +144,9 @@ function focusHostFor(target: HTMLElement): HTMLElement | null {
   let node = target.parentElement;
   while (node && node !== document.body && node !== document.documentElement) {
     const style = getComputedStyle(node);
-    const scrollable = /(auto|scroll|overlay)/.test(style.overflowY)
-      || /(auto|scroll|overlay)/.test(style.overflowX);
-    if (style.position !== 'static' || scrollable) return node;
+    // 絕對定位的外框要以「有定位的祖先」為原點；只捲動但 static 的清單
+    // （例如搜尋結果 ul）不能當外框的宿主，否則外框就會跳到面板左上角。
+    if (style.position !== 'static') return node;
     node = node.parentElement;
   }
   return null;
