@@ -1,206 +1,427 @@
 /*
- * 员工导览的卡片：「只看＋按『繼續』」。
+ * 員工導覽的卡片：真人操作，做對了就自動到下一步。
  *
- *  - 导览自己把每一屏准备好（memberTourStage 的计划），卡片只负责说两句话和给出唯一的前进动作；
- *  - 「繼續 →」带明显边框、位置稳定、可键盘聚焦；准备中不能按，失败留在原屏给「重試」；
- *  - 卡片用 portal 挂进当前活动的 [data-practice] 槽；找不到槽就挂进当前打开的 dialog（dialog 之外的
- *    内容会被 inert），再不行才退回 .app-shell；
- *  - 连按保护有两层：按钮停稳之前一律停用；按钮启用之前就按下、排队到启用后才送达的那一下不算数
- *    （memberTourPress.ts）；
- *  - 这里没有计时器、没有自动前进，也不碰任何真实控件：列印、下载、选文件、定位、通知都不由导览触发。
+ *  - 每一步都講清楚「這個功能是甚麼」和「同事現在要自己做的動作」；
+ *  - 桌面與手機各有操作指示，卡片會依螢幕寬度選用；
+ *  - 卡片只觀察畫面（DOM）與 App 記下的成功旗標，不會替同事按任何真實控件，
+ *    不自動捲動、不自動聚焦、不自動送出行動；
+ *  - 卡片會在目前這一步要按的控件外加一個醒目的外框；
+ *  - 只有需要同事確認閱讀的步驟（下一步／知道了）才有按鈕；
+ *  - 同事退出導覽後，畫面仍保留工作，並顯示「返回導覽」按鈕，可以接回剛才那一步。
  */
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Info } from 'lucide-react';
-import { TOUR_LABELS } from './memberTourCopy';
-import { resolveTourStagingTarget, resolveTourTarget } from './memberTourDock';
-import { tourProgress } from './memberTourSteps';
-import { TOUR_SETTLED_FRAMES, useMemberTour, type TourControls, type TourHost } from './memberTourHost';
-import { tourPressIsStale } from './memberTourPress';
+import { Info } from 'lucide-react';
+import { GUIDE_STEPS, GUIDE_TARGETS, readGuideSignals, type GuideSignals, type GuideStep, type TourSlot } from './memberTourGuide';
+import type { GuideFlags } from './memberTourFlags';
+import { resolveGuideTarget } from './memberTourDock';
+import { clearTourProgress, readTourProgress, writeTourProgress } from './memberTourProgress';
 import './memberTour.css';
 
 export interface MemberTourProps {
-  /** TrialGate 给的导览信号：新扫码＝1，同网络刷新＝0，网络变化时＋1。 */
+  /** TrialGate 給的導覽信號：新掃碼＝1，同網絡刷新＝0，網絡變化時＋1。 */
   guide: number;
-  /** 同事按「重看導覽」的次数。 */
+  /** 同事按「重看導覽」的次數。 */
   replaySeq?: number;
-  /** App 提供的四个能力：拍快照／还原、摆画面、看画面、忙不忙。 */
-  controls: TourControls;
-  /** 导览是否还在画面上（App 用它挡住导览期间的「確認匯入」）。 */
+  /** App 在真人操作成功後記下的旗標。 */
+  flags: GuideFlags;
+  /** 導覽是否在畫面上（退出時為 false，但試用旗標會保留，讓同事可以返回）。 */
   onActiveChange?: (active: boolean) => void;
 }
 
-// 停靠位的身份：同一个 DOM 节点才算同一个停靠位（换槽、换对话框都要重新停稳）。
-const dockKeys = new WeakMap<HTMLElement, number>();
-let dockSeq = 0;
-function dockKeyOf(element: HTMLElement | null | undefined): string {
-  if (!element) return 'none';
-  const existing = dockKeys.get(element);
-  if (existing) return `#${existing}`;
-  dockSeq += 1;
-  dockKeys.set(element, dockSeq);
-  return `#${dockSeq}`;
+export interface GuideCardProps {
+  step: GuideStep;
+  index: number;
+  total: number;
+  phone: boolean;
+  signals: GuideSignals;
+  onNext: () => void;
+  onExit: () => void;
 }
 
-export interface TourCardProps {
-  host: TourHost;
-  dock?: HTMLElement | null;
-  /** 测试用：静态渲染跑不了帧轮询，直接当作「已经停稳」。 */
-  assumeSettled?: boolean;
-}
-
-export function TourCard({ host, dock, assumeSettled = false }: TourCardProps) {
-  const { screen, state } = host;
-  const continueRef = useRef<HTMLButtonElement>(null);
-  const progress = tourProgress(state.index);
-  const demo = screen.kind === 'demo';
-  // 「繼續」搬过位置（换屏、换停靠位、换状态）之后，要等它连续几帧停在原地才让同事按：
-  // 位置稳定、可按，两个条件一起成立。帧轮询，没有计时器。
-  // 「停稳」用「这一帧的键」和「已经确认停稳的键」比较得出：键一换，按钮在同一次渲染里就是停用的，
-  // 不存在「刚准备好、位置还没定」就能按的空档，连按不会多走一屏。
-  const settleKey = `${state.index}|${state.status}|${state.attempt}|${dockKeyOf(dock)}`;
-  const [settledKey, setSettledKey] = useState('');
-  const settling = !assumeSettled && settledKey !== settleKey;
+function usePhoneLayout(): boolean {
+  const [phone, setPhone] = useState(() => (
+    typeof window === 'undefined' ? false : !window.matchMedia('(min-width: 761px)').matches
+  ));
   useEffect(() => {
-    if (!settling) return;
-    let raf = 0;
-    let last = '';
-    let frames = 0;
-    const tick = () => {
-      const button = continueRef.current;
-      if (!button) { raf = requestAnimationFrame(tick); return; }
-      const rect = button.getBoundingClientRect();
-      const key = [rect.left, rect.top, rect.width, rect.height].map(value => Math.round(value * 2)).join(',');
-      frames = key === last ? frames + 1 : 0;
-      last = key;
-      if (frames >= TOUR_SETTLED_FRAMES) { setSettledKey(settleKey); return; }
-      raf = requestAnimationFrame(tick);
+    if (typeof window === 'undefined') return;
+    const query = window.matchMedia('(min-width: 761px)');
+    const change = () => setPhone(!query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  return phone;
+}
+
+/** 容器被同事關掉時，告訴他怎樣回到這一步；正常操作不會看到。 */
+function recoveryMessage(slot: TourSlot, signals: GuideSignals): string {
+  switch (slot) {
+    case 'workbook':
+      return signals.workbookOpen ? '' : 'Excel 工作台已關閉。請按「紙本與 Excel」重新打開。';
+    case 'paper':
+      if (signals.paperOpen) return '';
+      return signals.workbookOpen
+        ? '紙本預覽已關閉。請按「列印大廈紙本」重新打開。'
+        : 'Excel 工作台已關閉。請先按「紙本與 Excel」重新打開，再按「列印大廈紙本」。';
+    case 'add':
+      return signals.addOpen ? '' : '新增大廈面板已關閉。請按地圖上的「＋」重新打開。';
+    case 'structure':
+      return signals.structureOpen ? '' : '編輯結構已收起。請按「編輯結構」重新進入。';
+    case 'split':
+      return signals.splitOpen ? '' : '分間面板已收起。請點選單位打開「新增劏房」面板。';
+    case 'record':
+      return signals.editorOpen ? '' : '記錄表單已關閉。請按「記錄今次結果」重新打開。';
+    case 'settings':
+      return signals.settingsOpen ? '' : '設定頁已關閉。請從右上角帳號選單再按「設定」。';
+    default:
+      return '';
+  }
+}
+
+function signalKey(signals: GuideSignals): string {
+  return Object.keys(signals).map(key => `${key}:${signals[key as keyof GuideSignals]}`).join('|');
+}
+
+function isHitVisible(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  if (rect.bottom <= 0 || rect.top >= viewportHeight || rect.right <= 0 || rect.left >= viewportWidth) return false;
+  const x = Math.min(viewportWidth - 2, Math.max(2, rect.left + rect.width / 2));
+  const y = Math.min(viewportHeight - 2, Math.max(2, rect.top + rect.height / 2));
+  const hit = document.elementFromPoint(x, y);
+  return Boolean(hit && (hit === element || element.contains(hit)));
+}
+
+/** 找出這一步要看、要按的那個控件：只用可見、可按的第一個候選。 */
+function findGuideTarget(step: GuideStep, signals: GuideSignals, phone: boolean): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const target = GUIDE_TARGETS[step.id];
+  if (!target) return null;
+  const selectors = typeof target === 'function' ? target(signals, phone) : target;
+  if (!selectors) return null;
+  for (const selector of typeof selectors === 'string' ? [selectors] : selectors) {
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      if (isHitVisible(element)) return element;
+    }
+  }
+  return null;
+}
+
+/** 把文字中「…」的控件／欄位名稱加粗，讓同事一眼看到這一步要按甚麼。 */
+function renderEmphasis(text: string): ReactNode[] {
+  return text.split(/(「[^」]+」)/g).map((part, index) => (
+    part.startsWith('「') && part.endsWith('」')
+      ? <strong key={index}>{part}</strong>
+      : <span key={index}>{part}</span>
+  ));
+}
+
+interface FocusBox {
+  host: HTMLElement;
+  mode: 'absolute' | 'fixed';
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+function sameFocusBox(a: FocusBox | null, b: FocusBox | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.host === b.host && a.mode === b.mode
+    && Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5
+    && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
+}
+
+/** 外框畫在獨立圖層上，不會被對話框、清單或地圖工具的 overflow 剪掉；
+    每次重算位置並貼近容器邊界，遇到窄螢幕或貼邊控件時向內收，仍然看得見。 */
+/** 找出和控件一起捲動的容器；外框畫在這個容器裡，捲動或鍵盤推高畫面時仍然貼住輸入框。 */
+function focusHostFor(target: HTMLElement): HTMLElement | null {
+  const dialog = target.closest<HTMLElement>('dialog[open]');
+  if (dialog) return dialog;
+  let node = target.parentElement;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = getComputedStyle(node);
+    const scrollable = /(auto|scroll|overlay)/.test(style.overflowY)
+      || /(auto|scroll|overlay)/.test(style.overflowX);
+    if (style.position !== 'static' || scrollable) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function computeFocusBox(target: HTMLElement): FocusBox | null {
+  if (typeof window === 'undefined') return null;
+  const rect = target.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const gap = 8;
+  const margin = 5;
+  const host = focusHostFor(target);
+  if (host) {
+    const hostRect = host.getBoundingClientRect();
+    const style = getComputedStyle(host);
+    const borderLeft = parseFloat(style.borderLeftWidth) || 0;
+    const borderTop = parseFloat(style.borderTopWidth) || 0;
+    const borderRight = parseFloat(style.borderRightWidth) || 0;
+    const borderBottom = parseFloat(style.borderBottomWidth) || 0;
+    const minX = hostRect.left + borderLeft + margin;
+    const minY = hostRect.top + borderTop + margin;
+    const maxX = hostRect.right - borderRight - margin;
+    const maxY = hostRect.bottom - borderBottom - margin;
+    if (maxX <= minX || maxY <= minY) return null;
+    const scrollable = /(auto|scroll|overlay)/.test(style.overflowY)
+      || /(auto|scroll|overlay)/.test(style.overflowX);
+    let left = rect.left - gap;
+    let top = rect.top - gap;
+    let right = rect.right + gap;
+    let bottom = rect.bottom + gap;
+    // 對話框維持原本的內縮；可捲動的面板不內縮，讓外框和輸入框一起被同一個容器裁剪。
+    if (host.tagName === 'DIALOG' || !scrollable) {
+      left = Math.max(minX, left);
+      top = Math.max(minY, top);
+      right = Math.min(maxX, right);
+      bottom = Math.min(maxY, bottom);
+      if (right <= left || bottom <= top) return null;
+    }
+    return {
+      host,
+      mode: 'absolute',
+      left: left - (hostRect.left + borderLeft) + host.scrollLeft,
+      top: top - (hostRect.top + borderTop) + host.scrollTop,
+      width: right - left,
+      height: bottom - top,
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [settleKey, settling]);
+  }
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const left = Math.max(margin, rect.left - gap);
+  const top = Math.max(margin, rect.top - gap);
+  const right = Math.min(vw - margin, rect.right + gap);
+  const bottom = Math.min(vh - margin, rect.bottom + gap);
+  if (right <= left || bottom <= top) return null;
+  return { host: document.body, mode: 'fixed', left, top, width: right - left, height: bottom - top };
+}
 
-  // 按钮真正能按的那一刻（帧时间）；连按保护靠它分辨「排队送来的那一下」。
-  const enabled = host.canAdvance && !settling;
-  const enabledAt = useRef(0);
-  useLayoutEffect(() => { enabledAt.current = enabled ? performance.now() : 0; }, [enabled]);
+/** 退出後「返回導覽」的停靠位置：保留剛才那個區塊；找不到就退回對話框或工作台。 */
+function resolveResumeTarget(slot: TourSlot): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const resolved = resolveGuideTarget(slot);
+  if (resolved?.matches('dialog')) {
+    const practice = resolved.querySelector<HTMLElement>('[data-practice]');
+    if (practice?.isConnected) return practice;
+  }
+  return resolved;
+}
 
-  const onContinue = (event: MouseEvent<HTMLButtonElement>) => {
-    // 连按保护：按钮启用之前就按下的那一下，浏览器会排在主线程后面、等到按钮能按才送出来；
-    // 事件自带的时间戳才是它真正发生的时刻，早于按钮启用的那一下不算数。
-    if (tourPressIsStale(event.timeStamp, enabledAt.current)) return;
-    host.advance();
+export function GuideCard({ step, index, total, phone, signals, onNext, onExit }: GuideCardProps) {
+  const instruction = phone && step.instructionMobile ? step.instructionMobile : step.instruction;
+  const recovery = recoveryMessage(step.slot, signals);
+  const onNextClick = (event: MouseEvent<HTMLButtonElement>) => {
+    // 連按只算一次：按鈕完成後就換步（或結束），第二下不會多走一步。
+    if (event.detail > 1) return;
+    onNext();
   };
-
-  // 等卡片停靠后，把本屏讲到的操作滚到阅读区，避免只看得到示范资料按钮。
-  useEffect(() => {
-    if (state.status !== 'ready' || settling) return;
-    const targets: Record<string, string> = {
-      export: '.excel-steps section:nth-child(2) button',
-      'choose-file': '.cf-dropzone',
-      review: '.cf-review__summary',
-      'add-manual': '.add-building__grid',
-      candidate: '.add-building__grid',
-      structure: '.cf-matrix',
-      split: '.cf-room-split',
-      'filter-building': '.practice-task',
-      'find-task': '.practice-task',
-      saved: '.cf-selected-unit .cf-event',
-      'back-to-room': '.cf-selected-unit .cf-event',
-    };
-    const selector = targets[screen.id];
-    const target = selector && document.querySelector<HTMLElement>(selector);
-    if (!target) return;
-    target.scrollIntoView({ block: 'center', behavior: 'instant' });
-    target.classList.add('tour-reading-target');
-    return () => target.classList.remove('tour-reading-target');
-  }, [screen.id, state.status, settling]);
-
-  // 画面准备好、按钮也停稳之后，键盘焦点落在唯一的前进动作上；导览从不 focus 输入框。
-  useEffect(() => {
-    if (state.status !== 'ready' || settling) return;
-    continueRef.current?.focus({ preventScroll: true });
-  }, [state.status, state.index, state.attempt, settling]);
-
   return (
     <section
-      className={`member-tour ${demo ? 'is-demo' : 'is-info'}`}
+      className={`member-tour is-guide ${phone ? 'is-phone' : 'is-desktop'}`}
       role="region"
-      aria-label={TOUR_LABELS.region}
-      data-screen={screen.id}
-      data-tour-index={state.index}
-      data-tour-status={state.status}
+      aria-label="員工導覽"
+      data-screen={step.id}
+      data-tour-index={index}
+      data-tour-slot={step.slot}
     >
       <header className="member-tour__head">
-        <span className={`member-tour__tag ${demo ? 'is-demo' : 'is-info'}`}>
-          {demo ? <ArrowRight size={15} aria-hidden="true" /> : <Info size={15} aria-hidden="true" />}
-          {demo ? TOUR_LABELS.demoTag : TOUR_LABELS.infoTag}
+        <span className="member-tour__tag is-info">
+          <Info size={15} aria-hidden="true" />
+          試用引導
         </span>
-        <span className="member-tour__progress">{progress.label}</span>
+        <span className="member-tour__progress">第 {index + 1} / {total} 步</span>
       </header>
       <div className="member-tour__copy" aria-live="polite">
-        <p className="member-tour__feature">{screen.copy.feature}</p>
-        <p className="member-tour__next">{screen.copy.next}</p>
+        {phone && <p className="member-tour__step-hint">請看畫面上被框出的位置。</p>}
+        <p className="member-tour__feature">{renderEmphasis(step.feature)}</p>
+        <p className="member-tour__next"><strong>現在請你：</strong>{renderEmphasis(instruction)}</p>
+        {recovery && <p className="member-tour__recovery" role="status">{recovery}</p>}
       </div>
-      {state.status === 'failed' && <p className="member-tour__failed" role="alert">{TOUR_LABELS.failed}</p>}
       <div className="member-tour__actions">
-        <button
-          type="button"
-          className="member-tour__continue"
-          ref={continueRef}
-          disabled={!enabled}
-          onClick={onContinue}
-        >
-          {TOUR_LABELS.continue}
-        </button>
-        {host.canRetry && (
-          <button type="button" className="member-tour__retry" onClick={host.retry}>{TOUR_LABELS.retry}</button>
+        {step.nextLabel ? (
+          <button type="button" className="member-tour__continue" onClick={onNextClick}>
+            {step.nextLabel}
+          </button>
+        ) : (
+          <p className="member-tour__hint">完成上面的操作後，會自動到下一步。</p>
         )}
         <span className="member-tour__secondary">
-          <button type="button" disabled={!host.canGoBack} onClick={host.back}>{TOUR_LABELS.back}</button>
-          <button type="button" onClick={host.exit}>{TOUR_LABELS.exit}</button>
-          <button type="button" onClick={host.explore}>{TOUR_LABELS.explore}</button>
+          <button type="button" onClick={onExit}>退出導覽</button>
         </span>
       </div>
-      {state.status === 'preparing' && <p className="member-tour__status" role="status">{TOUR_LABELS.preparing}</p>}
     </section>
   );
 }
 
-export function MemberTour({ guide, replaySeq = 0, controls, onActiveChange }: MemberTourProps) {
-  const host = useMemberTour({ guide, replaySeq }, controls);
+export function MemberTour({ guide, replaySeq = 0, flags, onActiveChange }: MemberTourProps) {
+  const phone = usePhoneLayout();
+  const [restored] = useState(() => (guide > 0 ? undefined : readTourProgress()));
+  const [active, setActive] = useState(() => (guide > 0 ? true : restored?.active ?? false));
+  const [exited, setExited] = useState(() => (guide > 0 ? false : restored?.exited ?? false));
+  const [index, setIndex] = useState(() => (guide > 0 ? 0 : Math.min(Math.max(restored?.index ?? 0, 0), GUIDE_STEPS.length - 1)));
   const [target, setTarget] = useState<HTMLElement | null>(null);
-  const slot = host.screen.slot;
-  const preparing = host.state.status === 'preparing';
+  const [focusBox, setFocusBox] = useState<FocusBox | null>(null);
+  const [signals, setSignals] = useState<GuideSignals>(() => readGuideSignals(flags));
 
-  useEffect(() => { onActiveChange?.(host.state.active); }, [host.state.active, onActiveChange]);
+  const flagsRef = useRef(flags);
+  flagsRef.current = flags;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
+  const startedRef = useRef({ guide, replaySeq });
+  const activeChangeRef = useRef(onActiveChange);
+  activeChangeRef.current = onActiveChange;
+  const focusRef = useRef<HTMLElement | null>(null);
 
-  // 每次渲染后核对一次停靠位：对话框重挂载、面板收起之后，卡片要跟着换位置。
-  // 故意不写依赖清单：停靠位是 DOM 的事实，不随 React 的依赖而变；setTarget 只在目标真的换了时才改状态，
-  // 所以不会来回更新。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    if (!host.state.active) { setTarget(null); return; }
-    const next = preparing ? resolveTourStagingTarget() : resolveTourTarget(slot);
-    setTarget(current => (current === next ? current : next));
-  });
-
-  // 准备画面期间逐帧再看一眼：这一屏的准备动作会关掉再重开面板／对话框，卡片不能跟着它们一起消失，
-  // 要立刻搬到还开着的容器里。帧轮询，没有计时器。
+  // 什麼時候開始／重看：新掃碼（guide 由 0 變正），或同事按了「重看導覽」。
   useEffect(() => {
-    if (!host.state.active || !preparing) return;
+    const previous = startedRef.current;
+    const restarted = replaySeq !== previous.replaySeq;
+    const newlyGuided = guide > previous.guide && !activeRef.current;
+    startedRef.current = { guide, replaySeq };
+    if (restarted || newlyGuided) {
+      setIndex(0);
+      setActive(true);
+      setExited(false);
+    }
+  }, [guide, replaySeq]);
+
+  // 通知 App 導覽是否還在畫面上。
+  useEffect(() => {
+    activeChangeRef.current?.(active);
+  }, [active]);
+
+  // 重新載入（例如手機從 Excel 下載返回）後接回剛才那一步；試用資料仍然只在記憶體。
+  useEffect(() => {
+    if (!active && !exited) {
+      clearTourProgress();
+      return;
+    }
+    writeTourProgress({ index, active, exited });
+  }, [index, active, exited]);
+
+  // 逐幀看真實畫面：容器的開關、欄位選擇、目前選中的位置。
+  // 只看不改；沒有計時器，也不會因為時間自己前進。
+  useEffect(() => {
+    if (!active) {
+      setTarget(null);
+      setFocusBox(null);
+      focusRef.current?.classList.remove('is-guide-target');
+      focusRef.current = null;
+      return;
+    }
     let raf = 0;
     const tick = () => {
-      const next = resolveTourStagingTarget();
-      setTarget(current => (current === next ? current : next));
+      const nextSignals = readGuideSignals(flagsRef.current);
+      setSignals(current => (signalKey(current) === signalKey(nextSignals) ? current : nextSignals));
+      let next = indexRef.current;
+      while (next < GUIDE_STEPS.length - 1 && GUIDE_STEPS[next].done(nextSignals)) next += 1;
+      if (next !== indexRef.current) {
+        indexRef.current = next;
+        setIndex(next);
+      }
+      const step = GUIDE_STEPS[next] ?? GUIDE_STEPS[GUIDE_STEPS.length - 1];
+      setTarget(current => {
+        const resolved = resolveGuideTarget(step.slot);
+        return current === resolved ? current : resolved;
+      });
+      // 把「現在要按的那個控件」框起來；控件還看不見或不能按時先不框。
+      const nextFocus = findGuideTarget(step, nextSignals, phoneRef.current);
+      if (nextFocus !== focusRef.current) {
+        focusRef.current?.classList.remove('is-guide-target');
+        nextFocus?.classList.add('is-guide-target');
+        focusRef.current = nextFocus;
+      }
+      const nextBox = nextFocus ? computeFocusBox(nextFocus) : null;
+      setFocusBox(current => (sameFocusBox(current, nextBox) ? current : nextBox));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [host.state.active, preparing]);
+    return () => {
+      cancelAnimationFrame(raf);
+      focusRef.current?.classList.remove('is-guide-target');
+      focusRef.current = null;
+      setFocusBox(null);
+    };
+  }, [active]);
 
-  if (!host.state.active || !target) return null;
-  return createPortal(<TourCard host={host} dock={target} />, target);
+  const step = GUIDE_STEPS[index] ?? GUIDE_STEPS[GUIDE_STEPS.length - 1];
+
+  if (!active) {
+    if (!exited) return null;
+    const resumeTarget = resolveResumeTarget(step.slot);
+    if (!resumeTarget) return null;
+    const resume = () => {
+      setExited(false);
+      setActive(true);
+    };
+    return createPortal(
+      <button type="button" className="member-tour-resume" onClick={resume}>
+        返回導覽
+        <small>第 {index + 1} / {GUIDE_STEPS.length} 步</small>
+      </button>,
+      resumeTarget,
+    );
+  }
+
+  const portalTarget = target && target.isConnected ? target : resolveGuideTarget(step.slot);
+  if (!portalTarget) return null;
+
+  const advance = () => {
+    const current = GUIDE_STEPS[index];
+    if (!current?.nextLabel) return;
+    if (index >= GUIDE_STEPS.length - 1) {
+      setActive(false);
+      setExited(false);
+      return;
+    }
+    setIndex(index + 1);
+  };
+  const exit = () => {
+    setActive(false);
+    setExited(true);
+  };
+  return (
+    <>
+      {createPortal(
+        <GuideCard
+          step={step}
+          index={index}
+          total={GUIDE_STEPS.length}
+          phone={phone}
+          signals={signals}
+          onNext={advance}
+          onExit={exit}
+        />,
+        portalTarget,
+      )}
+      {focusBox && createPortal(
+        <div
+          className="member-tour-focus"
+          aria-hidden="true"
+          style={{
+            position: focusBox.mode,
+            left: focusBox.left,
+            top: focusBox.top,
+            width: focusBox.width,
+            height: focusBox.height,
+          }}
+        />,
+        focusBox.host,
+      )}
+    </>
+  );
 }
 
 export default MemberTour;

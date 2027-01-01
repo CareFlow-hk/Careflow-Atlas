@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Role } from '../app/capabilities';
+import { clearTourProgress } from '../app/memberTourProgress';
 import MemberPreview from './MemberPreview';
 import TrialPreview from './TrialPreview';
 
@@ -28,6 +29,7 @@ async function request(action: 'login' | 'resume' | 'logout', value: string) {
 async function enter(): Promise<Trial> {
   const code = location.hash.slice(1);
   if (code) history.replaceState(null, '', location.pathname);
+  if (code) clearTourProgress();
   let saved = '';
   try {
     if (code) sessionStorage.removeItem(ticketKey);
@@ -66,6 +68,7 @@ export default function TrialGate({ children }: { children: ReactNode }) {
   }, []);
 
   function finish(text: string) {
+    clearTourProgress();
     try { sessionStorage.removeItem(ticketKey); } catch { /* 没有东西要清。 */ }
     // 预览页卸载时丢掉它的内存工作区；闸门从不碰真实账号。
     setTrial(undefined); setMessage(text);

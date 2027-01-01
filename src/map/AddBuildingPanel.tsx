@@ -272,11 +272,15 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
         <strong>新增大廈</strong>
         <button type="button" className="add-building__close" aria-label="取消新增大廈" onClick={onCancel}><X size={16} /></button>
       </div>
-      {search && <form className="add-building__search" role="search" onSubmit={submitSearch}>
-        <label>大廈名稱或地址<input value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder={searchPlaceholder ?? '例如：福滿大廈、下鄉道 3 號'} aria-label="大廈名稱或地址" /></label>
-        <button type="submit" disabled={box.searching || box.query.trim().length < 2}>{box.searching ? '搜尋中…' : '搜尋'}</button>
+      {/* 選好位置後收起搜尋框與結果：下面只留名稱、地址，需要時再按「重新搜尋」。 */}
+      {search && !picked && <form className="add-building__search" role="search" onSubmit={submitSearch}>
+        <label htmlFor="add-building-search">大廈名稱或地址</label>
+        <div className="add-building__search-row" data-guide="search-building">
+          <input id="add-building-search" value={box.query} onChange={e => send({ kind: 'typed', words: e.target.value })} placeholder={searchPlaceholder ?? '例如：福滿大廈、下鄉道 3 號'} aria-label="大廈名稱或地址" />
+          <button type="submit" disabled={box.searching || box.query.trim().length < 2}>{box.searching ? '搜尋中…' : '搜尋'}</button>
+        </div>
       </form>}
-      {box.results.length > 0 && <ul className="add-building__results" aria-label="搜尋結果">
+      {!picked && box.results.length > 0 && <ul className="add-building__results" aria-label="搜尋結果">
         {box.results.some(result => result.distanceMetres !== undefined) && <li className="add-building__distance-note">已按搜尋相關度及裝置距離排序；距離只作參考。</li>}
         {box.results.map(result => <li key={result.id}>
           <button type="button" onClick={() => choosePlace(result)}>
@@ -288,23 +292,26 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
       </ul>}
       {/* 中間只有這一區捲動；搜尋候選自己捲（上面的清單），操作欄常駐在下面。 */}
       <div className="add-building__body">
-        {box.problem && <p className="fp-editor__note is-problem" role="status">{box.problem}</p>}
-        {showsNothing(box) && <p className="fp-editor__note" role="status">找不到「{box.query.trim()}」，可換個名稱再試，或直接在地圖上點位置。</p>}
+        {!picked && box.problem && <p className="fp-editor__note is-problem" role="status">{box.problem}</p>}
+        {!picked && showsNothing(box) && <p className="fp-editor__note" role="status">找不到「{box.query.trim()}」，可換個名稱再試，或直接在地圖上點位置。</p>}
       {occupied && <p className="add-building__duplicate" role="status">
         這個位置已有「{occupied.name.trim() || '未命名大廈'}」，可能是同一幢大廈。
         <button type="button" onClick={() => onSelectBuilding(occupied.id)}>前往該大廈</button>
       </p>}
       {!picked ? <p className="fp-editor__hint">在地圖上<b>點一下大廈</b>的位置，系統會套用底圖上這幢建築的形狀；在空白位置<b>按右鍵</b>，就直接新增一個底圖上沒有的大廈單位。地址可以留空，大廈編號會自動編；樓層之後在「編輯結構」加。按 Esc 取消。</p> : <form id={FORM_ID} onSubmit={submit} onKeyDown={keydown}>
-        <p className={`fp-editor__note ${note?.check ? 'is-problem' : ''}`} role="status">{note?.text}<br /><small>點地圖其他位置可重新選擇。</small></p>
-        {outline && <div className="add-building__shape" role="group" aria-label="大廈形狀">
+        <p className={`fp-editor__note ${note?.check ? 'is-problem' : ''}`} role="status">{note?.text}<br /><small>點地圖其他位置可重新選擇{search && <>，或<button type="button" className="add-building__research" onClick={() => { setPicked(undefined); setDrawn(undefined); setShapeRefusal(undefined); setChosenBySearch(false); send({ kind: 'typed', words: box.query }); }}>重新搜尋</button></>}。</small></p>
+        {outline && <details className="add-building__shape">
+          <summary className="add-building__shape-summary">
+            <span>形狀與面積</span>
+            <small>面積 {Math.round(area(shape.points))} m² · {shape.points.length} 個頂點</small>
+          </summary>
           <div className="add-building__shape-head">
-            <span>面積 {Math.round(area(shape.points))} m² · {shape.points.length} 個頂點</span>
             <button type="button" onClick={() => { setShapeRefusal(undefined); shape.undo(); }} disabled={!shape.canUndo} title="復原上一個改動"><Undo2 size={14} />復原</button>
             <button type="button" onClick={() => setShapeRefusal(shape.removeSelected())} disabled={shape.selected === undefined} title="刪除選中的頂點"><Trash2 size={14} />刪除頂點</button>
             {matched && <button type="button" onClick={() => { setShapeRefusal(undefined); shape.replace(matched); }} title="換回底圖上這幢建築的形狀"><MapPin size={14} />用地圖形狀</button>}
           </div>
           <p className="add-building__shape-hint">直接在地圖上拖動：拖<b>邊</b>＝平行移動（按住 Alt 可自由移動）· 拖<b>頂點</b> · 點邊中間的<b>小圓點</b>加頂點 · 選中頂點按 Delete 刪除 · ⌘Z 復原。</p>
-        </div>}
+        </details>}
         {(shape.problem ?? shapeRefusal) && <p className="fp-editor__note is-problem" role="status">{shape.problem ?? shapeRefusal}</p>}
         <OverlapNotice buildings={collisions} onSelect={onSelectBuilding} />
         <div className="add-building__grid">
@@ -322,7 +329,7 @@ export function AddBuildingPanel({ map, neighbours, buildings, onSelectBuilding,
       <div className="fp-editor__actions">
         <span className={problem ? 'is-problem' : undefined} role={problem ? 'alert' : undefined}>{problem?.text}</span>
         <button type="button" onClick={onCancel}>取消</button>
-        <button type="submit" form={FORM_ID} className="is-primary" disabled={!canSubmit}>新增大廈</button>
+        <button type="submit" form={FORM_ID} className="is-primary" data-guide="add-building-submit" disabled={!canSubmit}>新增大廈</button>
       </div>
       <div data-practice="add" />
     </div>

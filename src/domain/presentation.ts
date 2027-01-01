@@ -62,6 +62,8 @@ export const mapSceneColors = {
   park: '#e2e2cd',
   landuse: '#e9e2d2',
   basemapBuilding: '#e6e1d6',
+  fallbackRoadMinor: '#ded7c8',
+  fallbackRoadMajor: '#cfc6b4',
 } as const;
 
 /** Neutral paper/image colours, never used to imply an outreach status. */

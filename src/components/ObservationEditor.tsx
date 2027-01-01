@@ -94,6 +94,8 @@ export interface ObservationEditorProps {
   onChangeContext?: () => void;
   /** This account's self-defined choices. They are managed under 設定 › 高級設定. */
   optionPrefs?: CustomOptions;
+  /** 試用引導：每一步由人自己選，不因覆蓋狀態自動補上住房判斷或資料來源。 */
+  guidedChoices?: boolean;
   /**
    * Pre-selects 住房判斷 where the subject itself already answers the question — a
    * 劏房 room exists only because someone split its unit into rooms, so "工作人員已
@@ -152,7 +154,7 @@ const seedFields = (defaultCoverage?: CoverageStatus, defaultAssessment?: Housin
  * one — and there is nothing to carry over for a room with no record, so it opens blank.
  * The recorder replaces either with one tap.
  */
-export function ObservationEditor({ open, trialForm, targetLabel, subjectId, batch, selectedUnits, onRemoveUnit, variant = 'dialog', onChangeContext, optionPrefs = {}, defaultAssessment, defaultCoverage, onClose, onSubmit }: ObservationEditorProps) {
+export function ObservationEditor({ open, trialForm, targetLabel, subjectId, batch, selectedUnits, onRemoveUnit, variant = 'dialog', onChangeContext, optionPrefs = {}, defaultAssessment, defaultCoverage, guidedChoices = false, onClose, onSubmit }: ObservationEditorProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -304,7 +306,7 @@ export function ObservationEditor({ open, trialForm, targetLabel, subjectId, bat
             note={defaultCoverage && fields.coverage?.value === defaultCoverage ? "沿用上次結果" : undefined}
             choices={menuChoices("coverage", optionPrefs)}
             value={fields.coverage?.value ?? ""}
-            onChange={next => { clearValidation("coverageStatus"); setFields({ ...applyCoverageChange(fields, resolved("coverage", next)), coverage: { value: next, touched: true } }); }}
+            onChange={next => { clearValidation("coverageStatus"); setFields(guidedChoices ? { ...fields, coverage: { value: next, touched: true } } : { ...applyCoverageChange(fields, resolved("coverage", next)), coverage: { value: next, touched: true } }); }}
             dotFor={choice => choice ? stateColors[previewState(resolved("coverage", choice) as CoverageStatus, undefined, false)] : undefined} />
           <ChoiceRow legend="住房判斷" name="housingAssessment" required error={choiceError("housingAssessment")}
             choices={menuChoices("assessment", optionPrefs)}
@@ -341,7 +343,7 @@ export function ObservationEditor({ open, trialForm, targetLabel, subjectId, bat
         <p className="cf-editor__hint">儲存後舊記錄仍會保留。</p>
         {error && !["coverageStatus", "housingAssessment", "sourceType"].includes(invalidField) && <p role="alert" className="cf-error"><AlertCircle size={17} />{error}</p>}
         </div>
-        <footer className="cf-dialog__footer"><div data-practice="record" /><div><button type="button" className="cf-button cf-button--ghost" onClick={close}>取消</button><button className="cf-button cf-button--primary" disabled={saving}><Save size={17} />{saving ? "儲存中…" : "儲存記錄"}</button></div></footer>
+        <footer className="cf-dialog__footer"><div data-practice="record" /><div><button type="button" className="cf-button cf-button--ghost" onClick={close}>取消</button><button className="cf-button cf-button--primary" data-guide="save-record" disabled={saving}><Save size={17} />{saving ? "儲存中…" : "儲存記錄"}</button></div></footer>
       </form>
   );
   if (variant === 'sheet') return <section className="cf-observation-sheet" aria-labelledby="observation-title">{form}</section>;

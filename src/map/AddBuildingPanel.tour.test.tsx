@@ -170,11 +170,13 @@ function findByClass(tree: unknown, className: string): ElementLike | undefined 
   return found;
 }
 
-/** 標籤裡包著的輸入框（`<label>大廈名稱<input … /></label>`），標籤文字要完全相同。 */
+/** 按標籤文字找輸入框：先認包在 `<label>` 裡的，再認 `aria-label`（搜尋欄另用 `htmlFor`）。 */
 function inputUnder(tree: unknown, label: string): ElementLike | undefined {
   let found: ElementLike | undefined;
   walk(tree, element => {
-    if (found || element.type !== 'label') return;
+    if (found) return;
+    if (element.type === 'input' && element.props['aria-label'] === label) { found = element; return; }
+    if (element.type !== 'label') return;
     const children = [element.props.children].flat();
     const input = children.find(child => isElement(child) && child.type === 'input');
     if (input && children.filter(child => typeof child === 'string').join('') === label) found = input as ElementLike;
@@ -330,9 +332,10 @@ describe('add-building panel with a tour draft', () => {
     // 兩個同名候選裏預選的是 demo-02（虛構街 5 號），不是列表的第一個。
     expect(inputUnder(tree, '大廈名稱')?.props.value).toBe('硯星樓');
     expect(inputUnder(tree, '地址（可留空）')?.props.value).toBe('虛構街 5 號 · 虛構地址');
-    // 選了一個結果＝這次搜尋結束：列表收起，查詢詞留在搜尋框。
+    // 選了一個結果＝這次搜尋結束：搜尋框和列表都收起，需要時可按「重新搜尋」再打開。
     expect(resultNames(tree)).toEqual([]);
-    expect(inputUnder(tree, '大廈名稱或地址')?.props.value).toBe('硯星樓');
+    expect(inputUnder(tree, '大廈名稱或地址')).toBeUndefined();
+    expect(findByClass(tree, 'add-building__research')).toBeTruthy();
     expect(searchEvents.asked).toHaveLength(1);
     // 預選照手動選點做：不查底圖輪廓、不呼叫地址服務、不自動儲存。
     expect(find).not.toHaveBeenCalled();
@@ -340,6 +343,27 @@ describe('add-building panel with a tour draft', () => {
     expect(added).toHaveLength(0);
     expect(env.eases).toHaveLength(1);
     expect(env.eases[0].center).toEqual([114.140149, 22.286585]);
+  });
+
+  it('hides the search box after a place is picked and 重新搜尋 brings it back with the query', () => {
+    const { added, search, props } = setup({ query: '硯星樓' });
+    const tree = mount(props);
+    expect(resultNames(tree)).toEqual(['硯星樓', '硯星樓']);
+    let pickResult: ElementLike | undefined;
+    walk(findByClass(tree, 'add-building__results'), element => {
+      if (!pickResult && element.type === 'button' && typeof element.props.onClick === 'function') pickResult = element;
+    });
+    (pickResult!.props.onClick as () => void)();
+    const chosen = settle(props);
+    expect(resultNames(chosen)).toEqual([]);
+    expect(inputUnder(chosen, '大廈名稱或地址')).toBeUndefined();
+    const research = findByClass(chosen, 'add-building__research');
+    expect(research).toBeTruthy();
+    (research!.props.onClick as () => void)();
+    const again = settle(props);
+    expect(inputUnder(again, '大廈名稱或地址')?.props.value).toBe('硯星樓');
+    expect(added).toHaveLength(0);
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('raises the possible-duplicate note for a preselected candidate, as choosing it would', () => {

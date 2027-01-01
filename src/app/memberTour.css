@@ -1,5 +1,5 @@
 /*
- * 员工导览卡片（「只看＋按『繼續』」）。
+ * 員工導覽卡片（真人操作、做對自動前進）。
  *
  * 约定（与 src/styles.test.ts 的共用规则一致）：
  *  - 圆角只用 --radius-* 记号，不用 border-left 宽度，不用 inset 阴影；
@@ -8,8 +8,7 @@
  */
 
 /* 信息屏：浅绿底。示范操作屏：底色略深，并带较深的绿标记与箭头（标记本身在下面）。 */
-.member-tour.is-info,
-.member-tour.is-demo {
+.member-tour {
   display: grid;
   gap: 8px;
   box-sizing: border-box;
@@ -29,13 +28,22 @@
   z-index: 30;
 }
 
-.member-tour.is-demo {
-  border-color: #9fbfae;
-  background: #e4f1ea;
-}
-
 .member-tour p {
   margin: 0;
+}
+
+.member-tour__recovery {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: #fff4d9;
+  color: #7a4a12;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.member-tour__hint {
+  color: #4d695d;
+  font-size: 13px;
 }
 
 .member-tour__head {
@@ -168,8 +176,7 @@
 
 /* 手机：触控目标至少 44px，次要动作换行到下面。 */
 @media (max-width: 760px) {
-  .member-tour.is-info,
-  .member-tour.is-demo {
+  .member-tour {
     padding: 10px 12px;
     font-size: 14px;
   }
@@ -209,23 +216,27 @@
 }
 .practice-task span { font-size: 13px; color: #426657; }
 
-/* 地图、结构等非弹窗步骤的导览占用单独一行。按钮不参与工作台内容的滚动。 */
+/* 工作台步骤的導覽卡佔用單獨一行，不參與工作台內容的捲動。 */
 .app-shell > .member-tour { position: relative; flex: none; }
-.tour-reading-target { outline: 2px solid #217458; outline-offset: -2px; border-radius: var(--radius-sm); }
-.app-shell:has(> .member-tour[data-screen="map-pin"]) .map-tools--shape { order: -1; }
 .app-shell:has(> .member-tour) .fp-editor.add-building { max-height: min(60vh, 520px); }
 .cf-editor .cf-dialog__footer:has(.member-tour) { flex-direction: column; align-items: stretch; }
-.cf-editor .cf-dialog__footer:has(.member-tour) > :last-child { display: none; }
 
 @media (max-width: 760px) {
-  .app-shell:has(> .member-tour) > .workspace { position: relative; flex: 1 1 0%; height: auto; min-height: 0; }
+  .app-shell:has(> .member-tour) > .workspace,
+  .app-shell:has(> .member-tour-resume) > .workspace { position: relative; flex: 1 1 0%; height: auto; min-height: 0; }
   .app-shell > .member-tour { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .app-shell:has(> .member-tour) .map-scene .fp-editor-dock--add {
     bottom: 8px; max-height: calc(100% - env(safe-area-inset-top, 0px) - 84px);
   }
   .app-shell:has(> .member-tour) .map-scene .fp-editor.add-building { max-height: min(calc(100dvh - 272px), 440px); }
   .app-shell:has(> .member-tour):has(.fp-editor-dock--add) .cf-mobile-sheet.is-collapsed { visibility: hidden; }
-  .member-tour.is-demo, .member-tour.is-info { gap: 5px; padding-inline: 9px; }
+  /* 導覽進入新增大廈面板後，卡片也佔用面板高度。讓面板按內容撐開，
+     短螢幕和鍵盤彈起時由外層 dock 捲動，避免搜尋結果被壓至零高。 */
+  .app-shell .map-scene .fp-editor.add-building:has([data-practice="add"] .member-tour) {
+    max-height: none;
+    align-self: flex-start;
+  }
+  .member-tour { gap: 5px; padding-inline: 9px; }
   .member-tour .member-tour__actions { gap: 4px; justify-content: space-between; }
   .member-tour .member-tour__secondary { display: contents; }
   .member-tour .member-tour__secondary button { padding-inline: 5px; font-size: 13px; }
@@ -233,7 +244,60 @@
 }
 
 /* 结构示范用完整的操作区，不与固定的记录按钮叠在一起。 */
-.app-shell:has(> .member-tour:is([data-screen="structure"], [data-screen="split"])) .cf-record-action { display: none; }
-.app-shell:has(> .member-tour[data-screen="map-pin"]) .map-tools--shape { outline: 2px solid #217458; }
 .cf-dialog--import .cf-import__bar:has(.member-tour) { display: flex; flex-wrap: wrap; }
 .cf-dialog--import .cf-import__bar:has(.member-tour) [data-practice] { flex-basis: 100%; }
+
+/* 每一步要操作的控件：外框畫在獨立圖層上，避免被對話框、清單或地圖工具
+   （overflow: hidden / auto）剪掉。位置由 MemberTour 每幀按目標位置重算，
+   貼邊時向內收，窄螢幕也保持完整可見。 */
+.member-tour-focus {
+  box-sizing: border-box;
+  z-index: 2147483000;
+  pointer-events: none;
+  border: 3px solid #d97706;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28);
+}
+
+.member-tour__step-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #5b6f48;
+}
+
+/* 退出導覽後的返回按鈕：停在這一步原本的區塊，找不到時退回對話框或工作台。 */
+.member-tour-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  align-self: flex-end;
+  margin: 8px 12px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #c9d98a;
+  border-radius: var(--radius-sm);
+  background: #eef5d4;
+  color: #243a17;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(42, 32, 15, 0.14);
+}
+
+.member-tour-resume:hover { background: #e4efbd; }
+.member-tour-resume small { font-weight: 500; color: #5c7045; }
+.member-tour-resume:focus-visible { outline: 3px solid #175747; outline-offset: 2px; }
+
+.app-shell > .member-tour-resume { flex: none; }
+
+@media (max-width: 760px) {
+  .member-tour-resume { min-height: 44px; }
+}
+
+/* 分間面板裡的導覽卡：留在面板中間，不要在版面裡吸底，否則會蓋住分間按鈕與收起「×」。 */
+.cf-room-split [data-practice="split"] > .member-tour {
+  position: static;
+}

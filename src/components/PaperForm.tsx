@@ -87,7 +87,7 @@ export function PaperForm({ snapshot, buildingId, onClose, tourFocus, returnFocu
         <button type="button" className="paper-view" onClick={() => setView({ mode: 'zoom', scale: stepZoom(scale, 'out') })}><ZoomOut size={16} />縮小</button>
       </div>
       <button type="button" className="cf-button cf-button--primary" onClick={() => window.print()}><Printer size={17} />列印</button>
-      <button type="button" className="cf-icon-button" aria-label="關閉紙本預覽" autoFocus onClick={onClose}><X /></button>
+      <button type="button" className="cf-icon-button" aria-label="關閉紙本預覽" data-guide="close-paper" autoFocus onClick={onClose}><X /></button>
     </div>
     <div className="paper-viewport" ref={viewportRef} onScroll={event => { const scroller = event.currentTarget; toolbarRef.current?.classList.toggle('is-scrolled', scroller.scrollTop > 0 || scroller.scrollLeft > 0); }}>
       <div className="paper-stage" style={stage}>

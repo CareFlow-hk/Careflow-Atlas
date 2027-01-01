@@ -236,8 +236,8 @@
   .app-shell .map-scene .fp-editor-dock { z-index: 30; left: 12px !important; right: 12px !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 88px); max-height: calc(100% - env(safe-area-inset-top, 0px) - 176px); overflow-y: auto; overscroll-behavior: contain; }
   .fp-editor { width: 100%; max-height: none; padding: 12px; }
   .add-building__close { width: 44px; height: 44px; }
-  .add-building__search { align-items: stretch; flex-wrap: wrap; }
-  .add-building__search label { flex-basis: 100%; }
+  .add-building__search { align-items: stretch; }
+  .add-building__search-row { gap: 8px; }
   .add-building__search input, .add-building__grid input { min-height: 44px; font-size: 16px; }
   .add-building__search button, .add-building__shape-head button, .fp-editor__actions button { min-height: 44px; }
   .add-building__results { max-height: 150px; }

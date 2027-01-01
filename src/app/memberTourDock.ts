@@ -1,22 +1,30 @@
-/* 对话框必须把导览放在内部。地图、结构和新增面板有自己的滚动及裁切区域，
- * 这几屏与工作台共用固定的底部空间，不让「繼續」进入面板的滚动内容。 */
-import type { TourSlot } from './memberTourSteps';
+/*
+ * 導覽卡片的停靠位。
+ *  - 一般步驟掛進對應的 [data-practice] 槽（對話框、面板、表單底部）；
+ *  - 工作台步驟在工作台底部；但同事開了任何對話框時，卡片要住進最上層 dialog，
+ *    否則 dialog 外的內容會 inert，卡片按不到；
+ *  - 找不到槽時退回最上層 dialog 或 .app-shell，讓卡片仍然看得到、按得到。
+ */
+import type { TourSlot } from './memberTourGuide';
 
 function usable(element: Element | null | undefined): element is HTMLElement {
-  return element != null && element.isConnected && !element.closest('[hidden]');
+  if (element == null || !element.isConnected || element.closest('[hidden]')) return false;
+  // 關閉中的對話框仍在 DOM 內，但整個內容都不顯示；掛在裡面會讓導覽卡無聲消失。
+  const dialog = element.closest('dialog');
+  return !dialog || dialog.open;
 }
 
-export function resolveTourTarget(slot?: TourSlot): HTMLElement | null {
+export function resolveGuideTarget(slot: TourSlot): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  if (slot && slot !== 'structure' && slot !== 'add') {
+  if (slot !== 'app') {
     const docked = document.querySelector(`[data-practice="${slot}"]`);
     if (usable(docked)) return docked;
   }
-  return resolveTourStagingTarget();
+  return resolveGuideStagingTarget();
 }
 
-/** 准备画面期间的落点：当前打开的 dialog（卡片必须住在 dialog 里面才不会被 inert），否则 `.app-shell`。 */
-export function resolveTourStagingTarget(): HTMLElement | null {
+/** 最上層打開的對話框；沒有就退回工作台外殼。 */
+export function resolveGuideStagingTarget(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
   const dialogs = document.querySelectorAll('dialog[open]');
   const topmost = dialogs[dialogs.length - 1];

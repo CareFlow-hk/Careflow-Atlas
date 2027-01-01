@@ -78,7 +78,7 @@ export function StructureBar({ snapshot, buildingId, splitUnitId, onCloseSplit, 
           <span>層，每層</span>
           <input type="number" min={0} max={24} value={perFloor} onChange={e => setPerFloor(e.target.value)} aria-label="每層單位數" />
           <span>個單位</span>
-          <button type="submit"><Plus size={14} />新增樓層</button>
+          <button type="submit" data-guide="add-floor"><Plus size={14} />新增樓層</button>
         </form>
         {/* Where the tour's own bar docks; inside the fixed action bar, so it is never scrolled away. */}
         <div data-practice="structure" />
