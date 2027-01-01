@@ -141,15 +141,35 @@ function sameFocusBox(a: FocusBox | null, b: FocusBox | null): boolean {
 function focusHostFor(target: HTMLElement): HTMLElement | null {
   const dialog = target.closest<HTMLElement>('dialog[open]');
   if (dialog) return dialog;
+  // 先找最近一個會裁剪內容的祖先；外框要掛在它外面，才不會被窄小容器
+  // （例如只裝兩間劏房的 cf-cell-split 或可捲動的搜尋結果清單）裁掉。
   let node = target.parentElement;
+  let clipper: HTMLElement | null = null;
   while (node && node !== document.body && node !== document.documentElement) {
     const style = getComputedStyle(node);
-    // 絕對定位的外框要以「有定位的祖先」為原點；只捲動但 static 的清單
-    // （例如搜尋結果 ul）不能當外框的宿主，否則外框就會跳到面板左上角。
-    if (style.position !== 'static') return node;
+    if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+      clipper = node;
+      break;
+    }
     node = node.parentElement;
   }
-  return null;
+  if (!clipper) {
+    let positioned = target.parentElement;
+    while (positioned && positioned !== document.body && positioned !== document.documentElement) {
+      if (getComputedStyle(positioned).position !== 'static') return positioned;
+      positioned = positioned.parentElement;
+    }
+    return null;
+  }
+  let above = clipper.parentElement;
+  while (above && above !== document.body && above !== document.documentElement) {
+    const style = getComputedStyle(above);
+    const positioned = style.position !== 'static';
+    const clips = style.overflowX !== 'visible' || style.overflowY !== 'visible';
+    if (positioned && !clips) return above;
+    above = above.parentElement;
+  }
+  return clipper;
 }
 
 function computeFocusBox(target: HTMLElement): FocusBox | null {
@@ -177,8 +197,9 @@ function computeFocusBox(target: HTMLElement): FocusBox | null {
     let top = rect.top - gap;
     let right = rect.right + gap;
     let bottom = rect.bottom + gap;
-    // 對話框維持原本的內縮；可捲動的面板不內縮，讓外框和輸入框一起被同一個容器裁剪。
-    if (host.tagName === 'DIALOG' || !scrollable) {
+    const hostClips = style.overflowX !== 'visible' || style.overflowY !== 'visible';
+    // 對話框與會裁剪的容器要內縮；可捲動的面板不內縮，讓外框和輸入框一起捲動。
+    if (host.tagName === 'DIALOG' || (!scrollable && hostClips)) {
       left = Math.max(minX, left);
       top = Math.max(minY, top);
       right = Math.min(maxX, right);
