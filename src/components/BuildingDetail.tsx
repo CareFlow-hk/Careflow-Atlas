@@ -28,7 +28,11 @@ export interface BuildingDetailProps { snapshot: OutreachSnapshot; selectedBuild
    */
   canDeleteStructure?: boolean;
   overlapPeers?: readonly { id: string; name: string }[];
-  onSelectBuilding?: (id: string) => void; }
+  onSelectBuilding?: (id: string) => void;
+  /** 導覽要打開結構編輯／劏房面板時用：只同步面板開關狀態，不改資料；undefined 不干預。 */
+  tourStructure?: { editing: boolean; splitUnitId?: string };
+  /** Lets the phone sheet expand when structure editing starts, so the split form is reachable. */
+  onStructureEditingChange?: (editing: boolean) => void; }
 
 const floorLabelOf = (snapshot: OutreachSnapshot, unit: Unit) => snapshot.floors.find(floor => floor.id === unit.floorId)?.label;
 const formatDay = (value: string) => new Intl.DateTimeFormat("zh-HK", { month: "short", day: "numeric" }).format(new Date(value.length === 10 ? `${value}T12:00:00` : value));
@@ -39,7 +43,7 @@ const formatDay = (value: string) => new Intl.DateTimeFormat("zh-HK", { month: "
  * unit's ledger below it.
  */
 export function BuildingDetail(props: BuildingDetailProps) {
-  const { snapshot, selectedBuildingId, selectedFloorId, selectedUnitId, onBack, onSelectFloor, onSelectUnit, onToggleTag, onFollowUpAction, onStartObservation, onStructureChange, onBackup, onWithdrawObservation, canWithdraw, canDeleteStructure = true } = props;
+  const { snapshot, selectedBuildingId, selectedFloorId, selectedUnitId, onBack, onSelectFloor, onSelectUnit, onToggleTag, onFollowUpAction, onStartObservation, onStructureChange, onBackup, onWithdrawObservation, canWithdraw, canDeleteStructure = true, onStructureEditingChange } = props;
   // Structure editing: a click on a cell sets that unit's 劏房 count instead of opening it.
   const [editing, setEditing] = useState(false);
   /** The unit whose 劏房 panel is open. A room opens its parent, since rooms belong to it. */
@@ -63,6 +67,14 @@ export function BuildingDetail(props: BuildingDetailProps) {
      once per render: the bar shows the count before the click, not only in the question after. */
   const pickedImpact = useMemo(() => (chosen.length ? structureImpact(snapshot, { kind: "removeUnits", unitIds: chosen }) : undefined), [snapshot, chosen]);
   useEffect(() => { setEditing(false); setSplitTarget(undefined); setPending(undefined); setChosen([]); setMultiSelect(false); }, [selectedBuildingId]);
+  /* 導覽：草稿有值時把結構編輯／劏房面板同步成草稿的狀態（只開關面板，不改資料）。草稿的兩個值
+     都沒變就不再動作；undefined 不干預，面板照舊由人開關，選中大廈時的重設也照舊。 */
+  const tourEditing = props.tourStructure?.editing, tourSplitUnitId = props.tourStructure?.splitUnitId;
+  useEffect(() => {
+    if (tourEditing === undefined) return;
+    setEditing(tourEditing); setSplitTarget(tourSplitUnitId);
+    if (tourEditing !== undefined) onStructureEditingChange?.(tourEditing);
+  }, [tourEditing, tourSplitUnitId, onStructureEditingChange]);
   /*
    * The structure can change under a selection: ＋／－, ✕ on a floor, or a split all rewrite the
    * units while the pick is still held. An id that no longer names anything would go on counting
@@ -218,7 +230,7 @@ export function BuildingDetail(props: BuildingDetailProps) {
   return (
     <aside className="cf-building-panel cf-plate" aria-label={`${building.name} 詳情`}>
       <header className="cf-plate__head">
-        {onBack && <button className="cf-icon-button" onClick={onBack} aria-label="返回地圖"><ArrowLeft /></button>}
+        {onBack && <button className="cf-icon-button" onClick={onBack} aria-label="返回地圖" data-guide="back-to-map"><ArrowLeft /></button>}
         <div className="cf-plate__title">
           <span className="cf-caps">Plate {String(plate).padStart(2, "0")} · {building.address || "地址待補"}</span>
           <h2>{building.name}{!!props.overlapPeers?.length && <> <small className="building-overlap-badge">可能重複</small></>}</h2>
@@ -266,7 +278,7 @@ export function BuildingDetail(props: BuildingDetailProps) {
               lines that each begin with a mark reads as a table, and the qualifier that has no
               mark at all would break that run. */}
           <h3><span className="cf-caps">Elevation · 樓層立面</span>
-            {onStructureChange && <button type="button" className={`cf-structure-toggle${editing ? " is-active" : ""}`} aria-pressed={editing} onClick={() => { setEditing(!editing); setSplitTarget(undefined); setPending(undefined); }}>{editing ? "完成" : "編輯結構"}<small>實驗</small></button>}</h3>
+            {onStructureChange && <button type="button" data-guide="edit-structure" className={`cf-structure-toggle${editing ? " is-active" : ""}`} aria-pressed={editing} onClick={() => { const next = !editing; setEditing(next); setSplitTarget(undefined); setPending(undefined); onStructureEditingChange?.(next); }}>{editing ? "完成" : "編輯結構"}<small>實驗</small></button>}</h3>
           <p className="cf-plate__key">{`↻ 待跟進 · ${clueMarks.SUSPECTED} ${assessmentLabels.SUSPECTED} · ${clueMarks.VERIFIED} ${assessmentLabels.STAFF_VERIFIED}`}</p>
           <p className="cf-plate__key">{`無符號＝${assessmentLabels.NO_INDICATION}／${assessmentLabels.NOT_UPDATED}`}</p>
           {hasMatrix ? <div className="cf-matrix" role="grid" aria-label="樓層與單位狀態" style={{ "--cf-cols": columnCount } as CSSProperties}>
@@ -347,7 +359,7 @@ export function BuildingDetail(props: BuildingDetailProps) {
             onComplete: () => { setChosen([]); setMultiSelect(false); onSelectUnit(undefined); },
           }); }} />
       ) : (
-        <footer className="cf-record-action"><span>{building.name} · {selectedUnit?.label ?? "大廈層面"}</span><button className="cf-button cf-button--primary cf-button--full" onClick={() => onStartObservation(selectedUnit ? { buildingId: building.id, floorId: selectedUnit.floorId, unitId: selectedUnit.id, label: `${building.name} · ${selectedUnit.label}` } : { buildingId: building.id, label: `${building.name} · 大廈到訪` })}><ClipboardPlus size={18} />{selectedUnit ? "記錄今次結果" : "記錄大廈到訪"}</button></footer>
+        <footer className="cf-record-action"><span>{building.name} · {selectedUnit?.label ?? "大廈層面"}</span><button className="cf-button cf-button--primary cf-button--full" data-guide="record" onClick={() => onStartObservation(selectedUnit ? { buildingId: building.id, floorId: selectedUnit.floorId, unitId: selectedUnit.id, label: `${building.name} · ${selectedUnit.label}` } : { buildingId: building.id, label: `${building.name} · 大廈到訪` })}><ClipboardPlus size={18} />{selectedUnit ? "記錄今次結果" : "記錄大廈到訪"}</button></footer>
       )}
     </aside>
   );

@@ -113,6 +113,19 @@ describe('adding a building on the map', () => {
     expect(html).toContain('大廈編號會自動編');
     expect(html).not.toContain('樓層及單位');
   });
+
+  it('keeps the close and add buttons in a fixed action bar, with one scrolling body and a tour slot', () => {
+    const props = { map: {} as LibreMap, buildings: [], onSelectBuilding: noop, onAdd: noop, onCancel: noop };
+    const html = renderToStaticMarkup(<AddBuildingPanel {...props} search={async () => []} tourDraft={{ query: '硯星樓' }} />);
+    // 操作欄常駐在面板最後（標題與操作欄之間只有一個捲動區），導覽插槽也放在固定區。
+    expect(html).toContain('<div class="fp-editor__actions">');
+    expect(html).toContain('<div data-practice="add"></div>');
+    expect(html.indexOf('add-building__body')).toBeLessThan(html.indexOf('fp-editor__actions'));
+    expect(html.indexOf('fp-editor__actions')).toBeLessThan(html.indexOf('data-practice="add"'));
+    // 草稿的查詢詞預填在搜尋框；名稱／地址要選了點才出現。
+    expect(html).toContain('value="硯星樓"');
+    expect(html).not.toContain('placeholder="例如：福滿大廈"');
+  });
 });
 
 // Final-shape checks cover both picking routes; the clicked point is deliberately outside.

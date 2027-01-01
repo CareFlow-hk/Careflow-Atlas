@@ -1,4 +1,4 @@
-import { StrictMode, Component, type ReactNode } from 'react';
+import { StrictMode, Component, lazy, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app/App';
 import { SessionGate } from './auth/SessionGate';
@@ -14,4 +14,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><SessionGate><App /></SessionGate></ErrorBoundary></StrictMode>);
+const trial = location.pathname === '/trial/' || location.pathname === '/member/';
+const Gate = trial ? lazy(() => import('./auth/TrialGate')) : SessionGate;
+createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary>
+  <Suspense fallback={<main className="account-loading">正在開啟工作台…</main>}><Gate><App /></Gate></Suspense>
+</ErrorBoundary></StrictMode>);

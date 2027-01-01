@@ -25,7 +25,7 @@ export interface DeviceLocationSnapshot {
 
 interface Options {
   geolocation?: DeviceGeolocation;
-  storage?: Storage;
+  storage?: Storage | null;
   secure?: boolean;
 }
 
@@ -36,7 +36,7 @@ interface Options {
 export class DeviceLocationMonitor {
   private readonly geo?: DeviceGeolocation;
   private readonly accountId: string;
-  private readonly storage?: Storage;
+  private readonly storage?: Storage | null;
   private readonly supported: boolean;
   private readonly listeners = new Set<() => void>();
   private state: DeviceLocationSnapshot;

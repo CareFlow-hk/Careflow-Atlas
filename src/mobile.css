@@ -1,5 +1,17 @@
 /* Phone field workspace: a full-bleed map with one floating, three-stop companion card. */
+
+/* The account shell pins a 560px minimum height (src/auth/accounts.css). On a phone that is
+   taller than the visible area as soon as the keyboard opens or the phone turns sideways,
+   and it drags the whole drawer below the bottom edge, so the phone layout owns the height. */
 @media (max-width: 760px) {
+  html .authenticated-workspace > .app-shell {
+    height: var(--app-viewport-height, 100dvh);
+    min-height: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  /* The 16px floor for fields lives in its own query at the end of this file. */
   html, body, #root { height: 100%; overflow: hidden; }
   .app-shell {
     position: fixed;
@@ -87,6 +99,15 @@
   .cf-mobile-sheet.is-dragging.is-collapsed { height: calc(64px - var(--sheet-drag-y)); }
   .cf-mobile-sheet.is-dragging.is-half { height: calc(52% - var(--sheet-drag-y)); }
   .cf-mobile-sheet.is-dragging.is-expanded { height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 84px - var(--sheet-drag-y)); }
+  /* A landscape phone is only about 360px tall. Half still has to hold the handle, both fixed
+     bars, the results and the foot at the same time, so it takes more of the map than it does
+     in portrait, and expanded leaves a smaller strip of map above it. */
+  @media (max-height: 480px) and (orientation: landscape) {
+    .cf-mobile-sheet.is-half { height: 78%; }
+    .cf-mobile-sheet.is-dragging.is-half { height: calc(78% - var(--sheet-drag-y)); }
+    .cf-mobile-sheet.is-expanded { height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 40px); }
+    .cf-mobile-sheet.is-dragging.is-expanded { height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 40px - var(--sheet-drag-y)); }
+  }
   .cf-mobile-sheet__handle {
     flex: 0 0 64px;
     min-height: 64px;
@@ -100,7 +121,9 @@
     grid-template-rows: 12px 1fr;
     align-items: center;
     text-align: left;
-    touch-action: none;
+    /* pinch-zoom, not none: the handle still owns a one-finger drag (a pan is not a browser
+       gesture here), but a two-finger pinch that starts on it has to keep zooming the page. */
+    touch-action: pinch-zoom;
     user-select: none;
     cursor: grab;
   }
@@ -111,54 +134,100 @@
   .cf-mobile-sheet__title small { color: #6d8175; font-size: 11px; white-space: nowrap; }
   .cf-mobile-sheet__handle > svg { grid-column: 2; grid-row: 2; justify-self: end; color: var(--teal); }
   .cf-mobile-sheet__panes { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-  .cf-mobile-sheet__pane { position: absolute; inset: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
-  .cf-mobile-sheet__pane--editor { overflow: hidden; }
+  /* pan-y alone would swallow a pinch that starts inside the drawer; manual zoom stays. */
+  .cf-mobile-sheet__pane { position: absolute; inset: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y pinch-zoom; }
+  /* The detail pane's record bar is sticky (see below), so a field the browser scrolls into
+     view must land above it: without this the field is parked at the very bottom edge and the
+     bar covers it (measured at 360×690: the cancel form's 確認取消／返回 sat under the bar until
+     the user scrolled another 55px). Only affects focus / scrollIntoView, never the scroll range. */
+  .cf-mobile-sheet__pane { scroll-padding-block-end: calc(104px + env(safe-area-inset-bottom, 0px)); }
+  /* The editor pane is not a scroller at all: `.cf-editor__body` is the only one. `hidden`
+     still lets the browser scroll the pane to reveal a focused field; `clip` does not, so a
+     focus or scrollIntoView can never push the form (and the sticky footer) out of the sheet. */
+  .cf-mobile-sheet__pane--editor { overflow: hidden; overflow: clip; }
+  /* The list pane does not scroll as a whole: its head and foot stay put and only the
+     results scroll between them, so the entry button never leaves the layout. */
+  .cf-mobile-sheet__pane--list { overflow: hidden; }
   .cf-mobile-sheet.is-collapsed .cf-mobile-sheet__panes { pointer-events: none; }
+  /* The tour dock is an empty slot; it takes no space and never pushes the foot down. */
+  .cf-mobile-sheet [data-practice="sheet"] { flex: none; }
   .cf-mobile-sheet__notice { flex: none; padding: 7px 10px 0; background: transparent; }
   .cf-mobile-sheet__notice .toast { position: static; transform: none; width: 100%; max-width: none; padding: 9px 12px; font-size: 12px; line-height: 1.45; animation: none; }
+  /* The dismiss button of a phone toast is a thumb target too (refinement.css pins 32px). */
+  .app-shell .cf-mobile-sheet .toast button { min-width: 44px; min-height: 44px; }
 
-  .cf-mobile-sheet .district-sidebar { height: auto; min-height: 100%; border: 0; display: block; }
+  /* Three layers inside the list pane: fixed head, scrolling results, fixed foot. Every
+     layer may shrink (min-height: 0), only the results scroll, and the foot stays in the
+     layout so the last row is never covered and the entry button never scrolls away. */
+  .app-shell .cf-mobile-sheet .district-sidebar { height: 100%; min-height: 0; border: 0; display: flex; flex-direction: column; }
   .cf-mobile-sheet .finder-bar, .cf-mobile-sheet .sidebar-heading { display: none; }
-  .cf-mobile-sheet .finder-body { display: block !important; }
-  .cf-mobile-sheet .workspace-tabs { padding-inline: 12px; }
+  .app-shell .cf-mobile-sheet .finder-body { display: flex !important; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .cf-mobile-sheet .workspace-tabs { flex: none; background: var(--atlas-card); }
   .cf-mobile-sheet .workspace-tabs button { min-height: 44px; }
-  .cf-mobile-sheet .building-search { margin: 12px 14px 0; min-height: 46px; }
-  .cf-mobile-sheet .building-search input { font-size: 16px; }
-  .cf-mobile-sheet .search-clear { min-width: 40px; min-height: 40px; }
-  .cf-mobile-sheet .list-heading { margin: 14px 18px 8px; }
-  .cf-mobile-sheet .building-list { overflow: visible; padding: 0 10px 24px; }
+  .app-shell .cf-mobile-sheet .building-search { flex: none; margin: 0; padding: 6px 16px; min-height: 46px; background: var(--atlas-card); }
+  /* theme-atlas forces 13px here; a phone input under 16px makes iOS zoom the page. */
+  /* 16px alone keeps iOS from zooming; 44px makes the field itself a thumb-sized target,
+     so it does not depend on the label around it being the thing that gets tapped. */
+  .app-shell .cf-mobile-sheet .building-search input { font-size: 16px; min-height: 44px; }
+  .app-shell .cf-mobile-sheet .search-clear { min-width: 44px; min-height: 44px; }
+  .app-shell .cf-mobile-sheet .list-heading { flex: none; margin: 0; padding: 6px 16px; background: var(--atlas-card); }
+  .app-shell .cf-mobile-sheet .building-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .cf-mobile-sheet .building-row { min-height: 88px; }
-  .cf-mobile-sheet .sidebar-footer { padding-bottom: 16px; }
+  .cf-mobile-sheet .list-empty button { min-height: 44px; }
+  .app-shell .cf-mobile-sheet .start-import { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .app-shell .cf-mobile-sheet .sidebar-footer { flex: none; background: var(--atlas-card); }
   .cf-mobile-sheet .sidebar-footer button { min-height: 44px; }
+  /* A faint edge only while rows actually sit behind a fixed bar. */
+  .cf-mobile-sheet.is-list-scrolled .list-heading { box-shadow: 0 6px 10px -8px #173b2426; }
+  .cf-mobile-sheet.has-list-more .sidebar-footer { box-shadow: 0 -6px 10px -8px #173b2426; }
 
   .cf-mobile-sheet .cf-building-panel { height: auto; max-height: none; overflow: visible; border: 0; animation: none; }
   .cf-mobile-sheet .cf-plate__head { padding: 12px 14px 10px; flex-wrap: wrap; }
   .cf-mobile-sheet .cf-building-content { overflow: visible; padding: 0 16px 18px; }
   .cf-mobile-sheet .cf-plate__head .cf-plate__title h2 { font-size: 21px; }
-  .cf-mobile-sheet .cf-plate__head .cf-icon-button { min-width: 40px; min-height: 40px; }
-  .cf-mobile-sheet .cf-multiselect-toggle { min-height: 44px; }
+  /* Thumb-sized targets: theme-atlas scopes these under .app-shell, so the phone rules do too. */
+  .app-shell .cf-mobile-sheet .cf-plate__head .cf-icon-button { min-width: 44px; min-height: 44px; margin: -4px 0 0 -8px; }
+  .app-shell .cf-mobile-sheet .cf-multiselect-toggle { min-height: 44px; }
+  .app-shell .cf-mobile-sheet .cf-structure-toggle { min-height: 44px; }
   .cf-mobile-sheet .cf-record-action, .cf-mobile-sheet .cf-pick { position: sticky; bottom: 0; padding: 10px 12px 12px; }
+  /* The tour card docks inside the structure action bar. That bar is its own stacking
+     context at z-index 2, so the record footer (z-index 5) painted over it on a phone. */
+  .app-shell .cf-mobile-sheet .cf-structure__actions { z-index: 6; }
   .cf-mobile-sheet .cf-pick__head { align-items: flex-start; }
+  .app-shell .cf-mobile-sheet .cf-pick__help, .app-shell .cf-mobile-sheet .cf-pick__clear { min-height: 44px; }
   .cf-mobile-sheet .cf-pick__units { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
-  .cf-mobile-sheet .cf-pick__units li { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-height: 36px; padding-left: 10px; border: 1px solid #bcd4c6; border-radius: var(--radius-md); background: #f1f7f3; color: #245644; font-size: 12px; }
+  .app-shell .cf-mobile-sheet .cf-pick__units li { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-height: 44px; padding-left: 10px; border: 1px solid #bcd4c6; border-radius: var(--radius-md); background: #f1f7f3; color: #245644; font-size: 12px; }
   .cf-mobile-sheet .cf-pick__units li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cf-mobile-sheet .cf-pick__units button { width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: #315e4d; display: grid; place-items: center; }
+  .app-shell .cf-mobile-sheet .cf-pick__units button { width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #315e4d; display: grid; place-items: center; }
   .cf-mobile-sheet .cf-pick__acts button { min-height: 44px; }
+  /* The elevation matrix keeps one vertical scroller (the pane) and scrolls sideways
+     instead of shrinking cells below a thumb. */
+  .app-shell .cf-mobile-sheet .cf-matrix { grid-template-columns: 48px repeat(var(--cf-cols), minmax(44px, 1fr)) auto; max-height: none; }
+  .app-shell .cf-mobile-sheet .cf-matrix__floor { min-height: 44px; }
+  .app-shell .cf-mobile-sheet .cf-cell, .app-shell .cf-mobile-sheet .cf-cell-split { height: 44px; min-height: 44px; }
+  .app-shell .cf-mobile-sheet .cf-cell-split { flex-wrap: wrap; align-content: flex-start; height: auto; }
+  .app-shell .cf-mobile-sheet .cf-cell-split .cf-cell { flex: 1 0 44px; }
+  .app-shell .cf-mobile-sheet .cf-matrix__edit button { width: 44px; height: 44px; }
+  .app-shell .cf-mobile-sheet .cf-structure__row input { min-height: 44px; font-size: 16px; }
+  .app-shell .cf-mobile-sheet .cf-structure__row button, .app-shell .cf-mobile-sheet .cf-structure__delete button { min-height: 44px; }
+  /* The cancel-reason field is a real input on a phone; workflow.css gives it 38px. */
+  .app-shell .cf-mobile-sheet .cf-followup-actions__cancel input { min-height: 44px; }
 
   .cf-observation-sheet, .cf-editor--sheet { height: 100%; min-height: 0; }
   .cf-editor--sheet { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; scroll-padding-block: 130px 92px; }
-  .cf-editor--sheet .cf-editor__context { position: sticky; top: 0; z-index: 4; margin: 0 -16px; padding: 12px 16px 10px; background: #fffffff7; backdrop-filter: blur(12px); border-bottom: 1px solid #e2eae5; }
+  /* Sticky bars in the editor are opaque so typed rows never show through them. */
+  .cf-editor--sheet .cf-editor__context { position: sticky; top: 0; z-index: 4; margin: 0 -16px; padding: 12px 16px 10px; background: var(--atlas-card); border-bottom: 1px solid var(--atlas-rule); }
   .cf-editor--sheet .cf-editor__context > div { min-width: 0; }
   .cf-editor--sheet .cf-editor__target { display: flex; align-items: center; gap: 8px; }
   .cf-editor--sheet .cf-editor__target h2 { margin: 3px 0 0; min-width: 0; font-size: 17px; line-height: 1.35; }
-  .cf-editor--sheet .cf-editor__change { flex: none; min-width: 52px; min-height: 40px; border: 1px solid #bdd2c5; border-radius: var(--radius-sm); background: #f2f7f4; color: var(--teal); }
-  .cf-editor--sheet .cf-editor__context .cf-icon-button { min-width: 40px; min-height: 40px; }
+  .cf-editor--sheet .cf-editor__change { flex: none; min-width: 52px; min-height: 44px; border: 1px solid #bdd2c5; border-radius: var(--radius-sm); background: #f2f7f4; color: var(--teal); }
+  .cf-editor--sheet .cf-editor__context .cf-icon-button { min-width: 44px; min-height: 44px; }
   .cf-editor__selected { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
-  .cf-editor__selected li { display: inline-flex; align-items: center; max-width: 100%; min-height: 34px; padding-left: 9px; border: 1px solid #bfd4c7; border-radius: var(--radius-md); background: #f0f6f2; color: #285543; font-size: 12px; }
+  .cf-editor__selected li { display: inline-flex; align-items: center; max-width: 100%; min-height: 44px; padding-left: 9px; border: 1px solid #bfd4c7; border-radius: var(--radius-md); background: #f0f6f2; color: #285543; font-size: 12px; }
   .cf-editor__selected li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cf-editor__selected button { width: 34px; height: 34px; border: 0; background: transparent; color: #315e4d; display: grid; place-items: center; }
+  .cf-editor__selected button { width: 44px; height: 44px; border: 0; background: transparent; color: #315e4d; display: grid; place-items: center; }
   .cf-editor--sheet .cf-editor__batch { margin: 10px 0; font-size: 12px; }
-  .cf-editor--sheet .cf-dialog__footer { position: sticky; bottom: 0; z-index: 4; margin: 16px -16px 0; padding: 10px 16px 12px; background: #fffffff7; backdrop-filter: blur(12px); border-top: 1px solid #dfe8e2; }
+  .cf-editor--sheet .cf-dialog__footer { position: sticky; bottom: 0; z-index: 4; margin: 16px -16px 0; padding: 10px 16px 12px; background: var(--atlas-card); border-top: 1px solid var(--atlas-rule); }
   .cf-editor--sheet .cf-dialog__footer > span { font-size: 11px; }
   .cf-editor--sheet .cf-dialog__footer .cf-button { min-height: 44px; }
 
@@ -167,8 +236,8 @@
   .app-shell .map-scene .fp-editor-dock { z-index: 30; left: 12px !important; right: 12px !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 88px); max-height: calc(100% - env(safe-area-inset-top, 0px) - 176px); overflow-y: auto; overscroll-behavior: contain; }
   .fp-editor { width: 100%; max-height: none; padding: 12px; }
   .add-building__close { width: 44px; height: 44px; }
-  .add-building__search { align-items: stretch; flex-wrap: wrap; }
-  .add-building__search label { flex-basis: 100%; }
+  .add-building__search { align-items: stretch; }
+  .add-building__search-row { gap: 8px; }
   .add-building__search input, .add-building__grid input { min-height: 44px; font-size: 16px; }
   .add-building__search button, .add-building__shape-head button, .fp-editor__actions button { min-height: 44px; }
   .add-building__results { max-height: 150px; }
@@ -185,6 +254,13 @@
   .app-shell .map-scene:has(.fp-editor-dock) .map-toolstack .map-tools:not(.map-tools--shape) { display: none; }
 }
 
+/* Half-open leaves under two rows on a phone of this height, so the explanatory line goes
+   and the search bar becomes the bar that shows the scroll shadow. Expanded keeps it. */
+@media (max-width: 760px) and (max-height: 819px) {
+  .cf-mobile-sheet.is-half .list-heading { display: none; }
+  .cf-mobile-sheet.is-half.is-list-scrolled .building-search { box-shadow: 0 6px 10px -8px #173b2426; }
+}
+
 /* The toast sits in the 73px gap between the camera column and the key on the shortest phones. */
 @media (max-width: 760px) and (max-height: 640px) {
   .app-shell .map-scene .map-notice { padding: 10px 12px; }
@@ -199,4 +275,16 @@
 
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .cf-mobile-sheet, .cf-mobile-sheet__handle > svg { transition: none; }
+}
+
+/* Every field on a phone is at least 16px: iOS zooms the page when a smaller one takes focus
+   and does not zoom back, so a 14px field would break the "page scale is unchanged after
+   typing" rule. This has to be !important to actually win. src/styles.css sets
+   `button,input,textarea,select{font:inherit}` and several components repeat `font:inherit` on
+   their own fields, so a zero-specificity floor loses to them and the field inherits 14px from
+   :root — measured 14px on the visually hidden file input of the import dialog before this
+   change. The second condition covers a phone held sideways: it is wider than the 760px layout
+   breakpoint but still a touch device, so it needs the floor without the phone layout. */
+@media (max-width: 760px), (max-width: 1024px) and (hover: none) and (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
 }

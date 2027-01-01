@@ -1,12 +1,13 @@
 import { scheduleFlatPitchLock } from './flatPitchLock';
 import { buildingOverlapGroups, overlapGroupOf } from './buildingOverlaps';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Map as LibreMap, Marker, MercatorCoordinate, NavigationControl, ScaleControl, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl';
+import { Map as LibreMap, Marker, MercatorCoordinate, NavigationControl, ScaleControl, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapMouseEvent, type StyleSpecification } from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Compass, Flag, Layers3, MapPinPlus, Minus, PenLine, Plus, RotateCcw, Scan, WifiOff } from 'lucide-react';
 import { FootprintEditor } from './FootprintEditor';
-import { AddBuildingPanel } from './AddBuildingPanel';
+import { AddBuildingPanel, type TourAddDraft } from './AddBuildingPanel';
 import { searchPlaces } from './placeSearch';
+import { DEMO_SEARCH_PLACEHOLDER, createDemoPlaceSearch } from './demoPlaces';
 import type { NewBuildingInput } from '../data/newBuilding';
 import { findOsmFootprint } from './osmFootprint';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -27,6 +28,32 @@ setWorkerUrl(mapWorkerUrl);
 // Focused context keeps its existing camera-relative cutaway and source heights.
 const overviewContextHeight: ExpressionSpecification = ['min', 24, ['*', ['get', 'height'], .35]];
 const overviewContextBase: ExpressionSpecification = ['min', overviewContextHeight, ['*', ['get', 'base'], .35]];
+
+/**
+ * 正式底圖要從外部服務取樣式。手機網絡連不上或很慢時，MapLibre 的樣式載入會失敗或等很久，
+ * 樓宇就畫不出來。這份簡易底圖直接用 OpenFreeMap 的向量圖層（與正式底圖同一來源、同樣免費，
+ * 不使用 OpenStreetMap 義工圖磚），不須再取一次樣式 JSON；即使圖磚暫時拿不到，樓宇仍會畫在
+ * 底色上，不會卡在「正在載入」或被 OSM 403 擋住。
+ */
+const FALLBACK_MAP_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    openmaptiles: {
+      type: 'vector' as const,
+      url: 'https://tiles.openfreemap.org/planet',
+      attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors',
+    },
+  },
+  layers: [
+    { id: 'fallback-background', type: 'background' as const, paint: { 'background-color': mapSceneColors.paper } },
+    { id: 'fallback-water', type: 'fill' as const, source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': mapSceneColors.water } },
+    { id: 'fallback-park', type: 'fill' as const, source: 'openmaptiles', 'source-layer': 'park', paint: { 'fill-color': mapSceneColors.park } },
+    { id: 'fallback-landuse', type: 'fill' as const, source: 'openmaptiles', 'source-layer': 'landuse', filter: ['==', ['get', 'class'], 'residential'], paint: { 'fill-color': mapSceneColors.landuse } },
+    { id: 'fallback-building', type: 'fill' as const, source: 'openmaptiles', 'source-layer': 'building', paint: { 'fill-color': mapSceneColors.basemapBuilding } },
+    { id: 'fallback-road-minor', type: 'line' as const, source: 'openmaptiles', 'source-layer': 'transportation', filter: ['match', ['get', 'class'], ['minor', 'service', 'track'], true, false], paint: { 'line-color': mapSceneColors.fallbackRoadMinor, 'line-width': ['interpolate', ['exponential', 1.4], ['zoom'], 13, 1, 20, 10] } },
+    { id: 'fallback-road-major', type: 'line' as const, source: 'openmaptiles', 'source-layer': 'transportation', filter: ['match', ['get', 'class'], ['primary', 'secondary', 'tertiary', 'trunk', 'motorway'], true, false], paint: { 'line-color': mapSceneColors.fallbackRoadMajor, 'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 10, 2, 20, 14] } },
+  ],
+};
 /** Roughly the width of a floor label with its breakdown, in screen pixels. */
 const FLOOR_LABEL_ALLOWANCE = 120;
 
@@ -54,8 +81,19 @@ interface MapSceneProps {
   onAddBuilding?: (input: NewBuildingInput) => { error: string; field: string } | undefined;
   /** Offer name search in the add-building panel. The address service is the server's to call, and its switch is the server's to enforce. */
   placeSearch?: boolean;
+  /**
+   * Offer the same search box against the bundled fictional candidates instead of the address
+   * service — for the member trial preview, where that service is switched off. It never calls
+   * the service, so it is independent of `placeSearch` and wins over it when both are set;
+   * without it nothing changes.
+   */
+  demoPlaces?: boolean;
   /** In-memory only. A valid fix centres the initial overview once; later fixes only move its marker. */
   deviceLocation?: DeviceFix;
+  /** 導覽草稿，原樣交給新增大廈面板（只預填欄位；`query` 會用內置候選跑一次本地搜尋）。 */
+  tourDraft?: TourAddDraft;
+  /** 導覽：由 false／undefined 變 true 時打開新增面板（不用點圖釘）；只在 prop 變化時動作。 */
+  tourAdding?: boolean;
 }
 
 export default function MapScene(props: MapSceneProps) {
@@ -123,7 +161,16 @@ export default function MapScene(props: MapSceneProps) {
     let map: LibreMap;
     let disposed = false;
     let loaded = false;
+    let fallbackUsed = false;
     const timeout = window.setTimeout(() => { if (!loaded) setFailed(true); }, 18000);
+    const switchToFallback = () => {
+      if (disposed || loaded || fallbackUsed) return false;
+      fallbackUsed = true;
+      setNotice('底圖連線較慢，正在改用簡易底圖。');
+      try { map.setStyle(FALLBACK_MAP_STYLE); } catch { /* 由 18 秒逾時接手顯示失敗狀態。 */ }
+      return true;
+    };
+    const fallback = window.setTimeout(switchToFallback, 7000);
     try {
       map = new LibreMap({
         container: container.current,
@@ -135,13 +182,17 @@ export default function MapScene(props: MapSceneProps) {
       mapRef.current = map;
       map.addControl(new ScaleControl({ maxWidth: 90, unit: 'metric' }), 'bottom-left');
       map.addControl(new NavigationControl({ showCompass: false, showZoom: false }), 'bottom-right');
-      map.on('error', () => { if (!loaded) setNotice('正在連接底圖；可先從大廈清單查看及記錄。'); });
+      map.on('error', () => {
+        if (loaded) return;
+        if (!switchToFallback() && !fallbackUsed) setNotice('正在載入底圖；可先從大廈清單查看及記錄。');
+      });
       map.on('webglcontextlost', () => setFailed(true));
       map.on('webglcontextrestored', () => { setFailed(false); map.triggerRepaint(); });
-      map.on('load', () => {
-        if (disposed) return;
+      map.on('style.load', () => {
+        if (disposed || map.getSource('outreach-buildings')) return;
         loaded = true;
         window.clearTimeout(timeout);
+        window.clearTimeout(fallback);
         setFailed(false);
         setNotice('');
         // MapLibre opens the compact attribution on its first paint. On a phone that becomes a
@@ -257,13 +308,13 @@ export default function MapScene(props: MapSceneProps) {
       const observer = new ResizeObserver(() => map.resize());
       observer.observe(container.current);
       return () => {
-        disposed = true; observer.disconnect(); window.clearTimeout(timeout);
+        disposed = true; observer.disconnect(); window.clearTimeout(timeout); window.clearTimeout(fallback);
         cancelPitchLock.current?.(); cancelPitchLock.current = undefined;
         markers.current.forEach(m => m.remove()); markers.current = [];
         map.remove(); mapRef.current = null;
       };
     } catch {
-      window.clearTimeout(timeout); setFailed(true);
+      window.clearTimeout(timeout); window.clearTimeout(fallback); setFailed(true);
     }
   }, []);
 
@@ -627,10 +678,21 @@ export default function MapScene(props: MapSceneProps) {
   };
   // What a new building can be said to be near, as the add panel words its address suggestion.
   const neighbours = useMemo(() => props.buildings.map(b => ({ name: b.name, lng: b.longitude, lat: b.latitude })), [props.buildings]);
+  // The demo's own search, made once: its request tickets have to outlive a re-render. It is
+  // local, so it costs nothing until the panel actually offers it.
+  const demoSearch = useMemo(() => createDemoPlaceSearch(), []);
   // Opening a building (from the list, say) ends adding without saving.
   useEffect(() => { if (adding && props.selectedBuildingId) stopAdding(false); }, [props.selectedBuildingId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the building (or losing it) ends editing without saving.
   useEffect(() => { if (editing && editing !== props.selectedBuildingId) stopEditing(); }, [props.selectedBuildingId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 導覽要開新增面板時不用點圖釘：只在 prop 由 false／undefined 變 true 的那一次動作。
+  // 不會每幀保持打開（選中大廈照舊收起），由 true 變回 false／undefined 也不主動關。
+  const tourAddingBefore = useRef(false);
+  useEffect(() => {
+    const wanted = props.tourAdding === true;
+    if (wanted && !tourAddingBefore.current && !adding && mapRef.current && props.onAddBuilding) startAdding();
+    tourAddingBefore.current = wanted;
+  }, [props.tourAdding]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle3D = () => {
     const map = mapRef.current;
@@ -674,11 +736,11 @@ export default function MapScene(props: MapSceneProps) {
       <button className={`map-tool ${editing ? 'is-active' : ''}`} aria-pressed={!!editing} aria-label={editing ? '結束調整形狀' : '調整大廈形狀'} title={editing ? '結束調整形狀（不儲存）' : '調整大廈形狀（2D）'} disabled={!ready} onClick={() => (editing ? stopEditing() : startEditing())}><PenLine size={18} /></button>
     </div>}
     {!active && !editing && props.onAddBuilding && <div className="map-tools map-tools--shape" role="group" aria-label="新增大廈">
-      <button className={`map-tool ${adding ? 'is-active' : ''}`} aria-pressed={adding} aria-label={adding ? '取消新增大廈' : '在地圖上新增大廈'} title={adding ? '取消新增大廈' : '在地圖上新增大廈（左鍵點建築、右鍵點空白位置）'} disabled={!ready} onClick={() => (adding ? stopAdding(true) : startAdding())}><MapPinPlus size={18} /></button>
+      <button className={`map-tool ${adding ? 'is-active' : ''}`} data-guide="map-add" aria-pressed={adding} aria-label={adding ? '取消新增大廈' : '在地圖上新增大廈'} title={adding ? '取消新增大廈' : '在地圖上新增大廈（左鍵點建築、右鍵點空白位置）'} disabled={!ready} onClick={() => (adding ? stopAdding(true) : startAdding())}><MapPinPlus size={18} /></button>
     </div>}
     </div>
-    {adding && mapRef.current && props.onAddBuilding && <div className="fp-editor-dock" style={{ left: (props.insets?.left ?? 0) + 16, right: (props.insets?.right ?? 0) + 16 }}>
-      <AddBuildingPanel map={mapRef.current} neighbours={neighbours} buildings={props.buildings} search={props.placeSearch ? searchPlaces : undefined} deviceLocation={props.deviceLocation}
+    {adding && mapRef.current && props.onAddBuilding && <div className="fp-editor-dock fp-editor-dock--add" style={{ left: (props.insets?.left ?? 0) + 16, right: (props.insets?.right ?? 0) + 16 }}>
+      <AddBuildingPanel map={mapRef.current} neighbours={neighbours} buildings={props.buildings} search={props.demoPlaces ? demoSearch : props.placeSearch ? searchPlaces : undefined} searchPlaceholder={props.demoPlaces ? DEMO_SEARCH_PLACEHOLDER : undefined} deviceLocation={props.deviceLocation} tourDraft={props.tourDraft}
         onSelectBuilding={id => { stopAdding(false); props.onSelectBuilding(id); }}
         onCancel={() => stopAdding(true)}
         onAdd={input => props.onAddBuilding?.(input)} />

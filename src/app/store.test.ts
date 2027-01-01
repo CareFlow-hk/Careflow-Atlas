@@ -660,3 +660,30 @@ describe('closing a task in the app', () => {
     } finally { setWorkspaceAccount(); vi.unstubAllGlobals(); }
   });
 });
+
+describe('trial previews', () => {
+  it.each(['ADMIN','MEMBER'] as const)('%s uses fresh memory each visit, including preferences, without reading or writing an account cache', async role => {
+    const preview = { id: 'visitor', name: '試用', role, preview: true } as const;
+    const storage = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() };
+    vi.stubGlobal('localStorage', storage);
+    try {
+      expect(() => setWorkspaceAccount(preview, undefined, plain)).toThrow();
+      expect(() => setWorkspaceAccount({ ...preview, orgId: 'org-a' })).toThrow();
+      setWorkspaceAccount(preview);
+      const state = useWorkspace.getState;
+      await state().initialize();
+      expect(state().snapshot).toBeUndefined();
+      state().importSnapshot(demoSnapshot);
+      state().setOptionPrefs(state().optionPrefs);
+      expect(state().snapshot?.buildings.length).toBe(demoSnapshot.buildings.length);
+      expect(state().syncMode).toBe('LOCAL_ONLY');
+      expect(storage.getItem).not.toHaveBeenCalled();
+      expect(storage.setItem).not.toHaveBeenCalled();
+      expect(storage.removeItem).not.toHaveBeenCalled();
+      setWorkspaceAccount();
+      setWorkspaceAccount(preview);
+      await state().initialize();
+      expect(state().snapshot).toBeUndefined();
+    } finally { setWorkspaceAccount(); vi.unstubAllGlobals(); }
+  });
+});

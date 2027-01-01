@@ -13,15 +13,17 @@ function browserGeolocation(): DeviceGeolocation | undefined {
   };
 }
 
-export function DeviceLocationProvider({ accountId, active, allowPrompt, children }: {
+export function DeviceLocationProvider({ accountId, active, allowPrompt, temporary, children }: {
   accountId: string;
   active: boolean;
   allowPrompt: boolean;
+  temporary?: boolean;
   children: ReactNode;
 }) {
   const monitorRef = useRef<DeviceLocationMonitor | undefined>(undefined);
   if (!monitorRef.current) monitorRef.current = new DeviceLocationMonitor(accountId, {
     geolocation: browserGeolocation(),
+    storage: temporary ? null : undefined,
     secure: typeof window !== 'undefined' && window.isSecureContext,
   });
   const monitor = monitorRef.current;

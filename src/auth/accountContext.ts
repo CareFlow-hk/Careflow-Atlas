@@ -13,6 +13,6 @@ export type FeatureSwitches = Partial<Record<'photoIntake' | 'workspaceSync' | '
  * one colleagues can see.
  */
 export type WorkspacePlace = 'shared' | 'device';
-export interface AccountControls { name: string; role: 'ADMIN' | 'MEMBER'; busy: boolean; features: FeatureSwitches; workspace: WorkspacePlace; openSettings: () => void; logout: () => void; }
+export interface AccountControls { preview?: { guide: number; replay: () => void }; name: string; role: 'ADMIN' | 'MEMBER'; busy: boolean; features: FeatureSwitches; workspace: WorkspacePlace; openSettings: () => void; settingsOpen?: boolean; closeSettings?: () => void; logout: () => void; }
 export const AccountContext = createContext<AccountControls | undefined>(undefined);
 export const useAccount = () => useContext(AccountContext);

@@ -1,3 +1,4 @@
+import { createAccountPermissions, hiddenTrialAdmin } from './accountPermissions.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, createHash, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -119,6 +120,7 @@ export function openAuth(path, { now = Date.now } = {}) {
     try { const result = fn(); db.exec('COMMIT'); return result; }
     catch (error) { db.exec('ROLLBACK'); throw error; }
   }
+  const permissions = createAccountPermissions(db, { get, run, audit, transaction });
   function clean() {
     run('DELETE FROM sessions WHERE expires_at<=? OR seen_at<=?', now(), now() - SESSION_IDLE_MS);
     run('DELETE FROM grants WHERE expires_at<=?', now());
@@ -132,10 +134,19 @@ export function openAuth(path, { now = Date.now } = {}) {
     requireValue(get('SELECT count FROM rate_limits WHERE key=?', hashed).count <= max, 429, '嘗試過於頻繁，請稍後重試。');
   }
   const userById = id => get('SELECT * FROM users WHERE id=?', id);
-  function grant(userId, actor) {
+  function grant(userId, actor, permission = 'resetPasswords') {
+    const issuer = actor && userById(actor);
+    if (actor) {
+      const target = userById(userId);
+      requireValue(issuer && !issuer.disabled && issuer.role === 'ADMIN' && issuer.org_id === target?.org_id, 403, '不能管理這個帳號。');
+      assertMayManage(issuer, target);
+      permissions.check(issuer, permission);
+      requireValue(issuer.id !== userId || issuer.platform_admin, 403, '請使用修改密碼。');
+    }
     const token = secret();
     run('DELETE FROM grants WHERE user_id=?', userId);
     run('INSERT INTO grants VALUES(?,?,?)', digest(token), userId, now() + 60 * 60_000);
+    if (actor) run('INSERT INTO grant_issuers VALUES(?,?,?)', digest(token), actor, permission);
     audit(actor, 'password_link_created', userId);
     return token;
   }
@@ -145,12 +156,17 @@ export function openAuth(path, { now = Date.now } = {}) {
     // An administrator invites into their own institution; CLI bootstrap lands in the default one.
     const actorUser = actor ? userById(actor) : undefined;
     const orgId = actorUser?.org_id ?? DEFAULT_ORG_ID;
+    if (actor) {
+      requireValue(actorUser && actorUser.role === 'ADMIN' && !actorUser.disabled, 403, '需要管理員權限。');
+      permissions.check(actorUser, 'invite');
+      if (input.role === 'ADMIN') permissions.check(actorUser, 'editRoles');
+    }
     return transaction(() => {
       requireValue(!get('SELECT id FROM users WHERE email=?', email), 409, '該電郵已存在。');
       const id = randomUUID();
       run('INSERT INTO users(id,email,name,role,created_at,org_id) VALUES(?,?,?,?,?,?)', id, email, name, input.role, now(), orgId);
       audit(actor, 'user_created', id);
-      return { user: publicUser(userById(id)), token: grant(id, actor) };
+      return { user: publicUser(userById(id)), token: grant(id, actor, 'invite') };
     });
   }
   function session(token, touch = true) {
@@ -176,6 +192,7 @@ export function openAuth(path, { now = Date.now } = {}) {
    * a disable, would take the platform away from the person running it.
    */
   function assertMayManage(actorUser, target) {
+    requireValue(!hiddenTrialAdmin(actorUser, target), 403, '不能管理這個帳號。');
     requireValue(!target.platform_admin || actorUser.platform_admin === 1, 403, '平台管理員的帳號只可由平台管理員修改。');
   }
   /** Turned on and off from the server's command line only (server/manage.mjs). */
@@ -234,11 +251,13 @@ export function openAuth(path, { now = Date.now } = {}) {
   }
   async function changePassword(row, oldPassword, password) {
     const user = assertSession(row);
+    permissions.check(user, 'changePassword');
     limit(`password:${user.id}`, 10);
     requireValue(await verifyPassword(oldPassword, user.password_hash), 400, '目前密碼不正確。');
     const hashed = await hashPassword(password);
     return transaction(() => {
       const current = assertSession(row);
+      permissions.check(current, 'changePassword');
       requireValue(current.version === user.version, 409, '帳號已發生變化，請重新登入。');
       run('UPDATE users SET password_hash=?,version=version+1 WHERE id=?', hashed, user.id);
       run('DELETE FROM sessions WHERE user_id=?', user.id);
@@ -254,9 +273,16 @@ export function openAuth(path, { now = Date.now } = {}) {
       requireValue(user && user.org_id === actorUser.org_id, 404, '帳號不存在。');
       requireValue(['ADMIN', 'MEMBER'].includes(input.role) && typeof input.disabled === 'boolean', 400, '無效帳號設定。');
       assertMayManage(actorUser, user);
+      const name = nameValue(input.name);
+      if (input.disabled !== !!user.disabled) permissions.check(actorUser, 'changeStatus');
+      if (input.role !== user.role || name !== user.name) permissions.check(actorUser, 'editRoles');
+      // Even a no-op used to bump the version, sign out the target and return their email.
+      if (input.disabled === !!user.disabled && input.role === user.role && name === user.name) {
+        permissions.check(actorUser, 'profiles');
+        return publicUser(user);
+      }
       // A platform administrator stays an administrator; the flag is taken away on the server first.
       requireValue(!user.platform_admin || input.role === 'ADMIN', 409, '平台管理員必須是管理員。請先在伺服器取消平台管理員。');
-      const name = nameValue(input.name);
       if (user.role === 'ADMIN' && !user.disabled && user.password_hash && (input.role !== 'ADMIN' || input.disabled)) {
         requireValue(get("SELECT COUNT(*) AS n FROM users WHERE role='ADMIN' AND disabled=0 AND password_hash IS NOT NULL AND org_id=?", actorUser.org_id).n > 1, 409, '不能停用或降級最後一位已啟用管理員。');
       }
@@ -267,6 +293,6 @@ export function openAuth(path, { now = Date.now } = {}) {
       return publicUser(userById(id));
     });
   }
-  return { db, run, get, all, clean, audit, limit, transaction, createUser, userById, session, assertSession, assertMayManage, setPlatformAdmin, login, grantInfo, redeem, changePassword, updateUser, grant,
+  return { db, permissions, run, get, all, clean, audit, limit, transaction, createUser, userById, session, assertSession, assertMayManage, setPlatformAdmin, login, grantInfo, redeem, changePassword, updateUser, grant,
     close: () => db.close() };
 }

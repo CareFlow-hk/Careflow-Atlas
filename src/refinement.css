@@ -48,7 +48,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .workspace-tabs[data-filter="FOLLOWUP"]::after { transform: translateX(100%); }
 .building-search { min-height: 44px; background: #fff; margin-top: 18px; transition: border-color 180ms, box-shadow 180ms; }
 .building-search:focus-within { border-color: #4d8b73; box-shadow: 0 0 0 3px #12645512; }
-.building-search input { font-size: 14px; }
+.building-search input { font-size:16px; }
 .building-search input:focus-visible { outline: none; }
 .building-search input::placeholder { color: #6c7f74; }
 .building-search input::-webkit-search-cancel-button { display: none; }
@@ -204,7 +204,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @starting-style { .cf-dialog[open] { opacity: 0; transform: translateY(10px) scale(.985); } .cf-dialog[open]::backdrop { opacity: 0; } }
 .cf-editor, .cf-import { padding: 26px; }
 .cf-dialog h2 { font-weight: 600; letter-spacing: -.025em; }
-.cf-form-grid input, .cf-form-grid select, .cf-form-grid textarea, .cf-editor input, .cf-editor select { color: #203e32; background: white; border: 1px solid #c5d5ca; border-radius:var(--radius-sm); padding: 11px; min-height: 46px; font-size: 15px; }
+.cf-form-grid input, .cf-form-grid select, .cf-form-grid textarea, .cf-editor input, .cf-editor select { color: #203e32; background: white; border: 1px solid #c5d5ca; border-radius:var(--radius-sm); padding: 11px; min-height: 46px; font-size:16px; }
 .cf-form-grid textarea { resize: vertical; line-height: 1.7; }
 .cf-form-grid :is(input,select,textarea):focus, .cf-editor :is(input,select):focus { border-color: #508969; box-shadow: 0 0 0 3px #12645512; }
 .cf-form-grid input::placeholder, .cf-form-grid textarea::placeholder, .cf-editor input::placeholder { color: #6b7e70; font-weight: 400; }
@@ -225,6 +225,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .cf-counts dd { font-size: 26px; color: #23503a; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cf-issue-row { font-size: 13px; line-height: 1.6; }
 .cf-issue-row span { min-width: 0; overflow-wrap: anywhere; }
+
+/* 紙本與 Excel 工作台：標題、階段與操作欄常駐，中間只有一個縱向滾動區，核對明細再長也看得見關閉與確認。 */
+.cf-dialog--import { overflow: hidden; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); }
+.cf-dialog--import .cf-import { display: flex; flex-direction: column; box-sizing: border-box; padding: 0; max-height: calc(100vh - 30px); max-height: calc(100dvh - 30px); }
+.cf-import__header { flex: none; padding: 18px 26px 10px; }
+.cf-import__stage { flex: none; margin: 0; padding: 0 26px 12px; border-bottom: 1px solid var(--line); background: #fff; color: #5e746b; font-size: 13px; }
+.cf-import__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 26px 22px; scrollbar-width: thin; scrollbar-color: #b8ccc0 transparent; }
+.cf-import__bar { flex: none; margin: 0; padding: 12px 26px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+.cf-import__bar > span { flex: 1; min-width: 0; }
+.cf-import__bar .cf-import__buttons { flex: none; }
+.cf-import__bar [data-practice] { flex: none; }
+.cf-import.is-scrolled .cf-import__bar { box-shadow: 0 -6px 18px #214f340f; }
+/* 工作台內不再各自開滾動區：問題清單、欄位對應與明細都跟著中間這一區捲。 */
+.cf-dialog--import .cf-issue-list, .cf-dialog--import .cf-issue-table, .cf-dialog--import .cf-mapping, .cf-dialog--import .excel-record-preview > div { max-height: none; overflow: visible; }
 
 @keyframes reveal-up { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes reveal-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
@@ -259,6 +273,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .cf-issue-row span { padding: 7px 5px; }
   .cf-import-actions { flex-wrap: wrap; }
   .cf-dialog__footer > div { justify-content: flex-end; }
+  .cf-dialog--import .cf-import__header { padding: 14px 18px 8px; }
+  .cf-dialog--import .cf-import__stage { padding: 0 18px 10px; }
+  .cf-dialog--import .cf-import__body { padding: 14px 18px 18px; }
+  .cf-dialog--import .cf-import__bar { padding: 10px 18px max(12px, env(safe-area-inset-bottom)); }
+  .cf-dialog--import .cf-import__bar .cf-import__buttons { width: 100%; }
+  .cf-dialog--import .cf-import__bar .cf-button { flex: 1; }
   .toast { width: calc(100% - 28px); max-width: 420px; bottom: 18px; font-size: 13px; line-height: 1.6; }
   .app-statusbar { padding-inline: 14px; }
   .map-prompt { max-width: calc(100% - 28px); white-space: normal; width: max-content; }
@@ -294,3 +314,43 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .account-advanced{margin-top:24px;border-top:1px solid #dbe5e1;padding-top:14px}
 .account-advanced>summary{cursor:pointer;font-weight:600}
 @media(max-width:760px){.account-menu__name{display:none}}
+
+/*
+ * 新增大廈面板：把地圖讓出來。面板高度有上限（只佔畫面一半以下），標題、搜尋框與操作欄常駐，
+ * 中間一區捲動；搜尋候選自己捲，不會把整塊面板撐高。名稱／地址輸入至少 16px（手機瀏覽器不會自動放大）。
+ * 選擇器都帶 `.fp-editor.add-building`，壓過隨地圖懶載入的 map.css 與 mobile.css。
+ */
+.fp-editor.add-building { display: flex; flex-direction: column; max-height: min(50vh, 460px); overflow: hidden; }
+.fp-editor.add-building .fp-editor__head,
+.fp-editor.add-building .add-building__search { flex: none; }
+.fp-editor.add-building .add-building__results { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.fp-editor.add-building .add-building__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.fp-editor.add-building .add-building__body > :first-child { margin-top: 8px; }
+.fp-editor.add-building .fp-editor__actions { flex: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e1e9e6; }
+.fp-editor.add-building .fp-editor__actions span { flex: 1; min-width: 0; color: #5f716d; font-size: 12.5px; line-height: 1.5; }
+.fp-editor.add-building .fp-editor__actions span.is-problem { color: #8b3e32; }
+.fp-editor.add-building .fp-editor__actions button { flex: none; }
+.fp-editor.add-building .add-building__search input,
+.fp-editor.add-building .add-building__grid input { font-size: 16px; }
+.fp-editor.add-building form button[hidden] { display: none; }
+.fp-editor.add-building [data-practice] { flex: none; }
+
+/*
+ * 結構編輯（樓層表與分間）：
+ * - 樓層表在自己的範圍內橫向捲動（局部橫滑），不把整頁推開；touch-action 讓橫掃落在表格上，
+ *   直向捲動仍然交回外層面板。
+ * - 樓層／單位／分間的數量輸入至少 16px（原本 12px），手機瀏覽器不會自動放大。
+ * - 新增樓層是固定操作欄，貼在捲動容器的底邊；分間表單用 `--cf-structure-bar`（StructureBar
+ *   量出操作欄高度）釘在操作欄正上方，分間按鈕不會滑到操作欄底下。
+ * 主題的規則在 theme-atlas.css（先載入），這裡用同樣的 `.app-shell` 前綴但較晚載入或更具體。
+ */
+.app-shell .cf-matrix { overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: thin; }
+.app-shell .cf-structure__row input,
+.app-shell .cf-room-split__form input { width: 64px; min-height: 44px; font-size: 16px; }
+.app-shell .cf-structure__actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin-top: 2px; padding-top: 8px; border-top: 1px solid #e3d6bd; background: #fffaf0; }
+.app-shell .cf-structure__actions [data-practice] { flex: none; }
+.app-shell .cf-room-split__form { position: sticky; bottom: var(--cf-structure-bar, 72px); z-index: 3; padding: 6px 0; background: var(--atlas-card, #fff); }
+/*
+ * 工作台的檔案選擇器也是輸入：手機上維持 16px，瀏覽器不會自動放大（與其餘輸入同一把尺）。
+ */
+.cf-import input[type="file"] { font-size: 16px; }

@@ -764,3 +764,104 @@ test('the AI assistant is switched by the platform and refused before any outbou
     { request_id: 'req_test_2', org_id: DEFAULT_ORG_ID, kind: 'draft', status: 'MATCH', rows: 1 },
   ]);
 });
+
+test('trial account privacy applies to password sessions, including ones created before a policy check', async t => {
+  const f = await fixture(t);
+  const trial = await f.account('ADMIN', 'shared@example.test');
+  const employee = await f.account('MEMBER');
+  const privateAdmin = await f.account('ADMIN', 'private@example.test');
+  createOrg(f.auth, 'org-trial', '試用');
+  f.auth.run("UPDATE users SET org_id='org-trial'");
+  f.auth.run("UPDATE users SET name='Private Name' WHERE id=?", privateAdmin.id);
+  const rights = (await f.request('/api/session', trial)).value.rights;
+  assert.deepEqual(Object.keys(rights).filter(k => rights[k]), ['directory']);
+  const list = await f.request('/api/admin/users', trial);
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.value.users.map(u => u.role).sort(), ['ADMIN', 'MEMBER']);
+  for (const value of ['Private Name', privateAdmin.email, privateAdmin.id, employee.email, employee.id]) {
+    assert(!JSON.stringify(list.value).includes(value));
+  }
+  for (const [path, method] of [['/api/sessions', 'GET'], ['/api/admin/audit', 'GET'], ['/api/admin/users', 'POST'],
+    ['/api/admin/orgs', 'GET'], ['/api/sessions/revoke-others','POST'], ['/api/password','POST'], ['/api/workspace/key','PUT'],
+    ['/api/admin/role-permissions', 'PUT']]) {
+    assert.equal((await f.request(path, { ...trial, method, body: { oldPassword: password, password: password + '1' } })).status, 403, path);
+  }
+  for (const target of [privateAdmin, employee, trial]) {
+    const path = '/api/admin/users/' + target.id;
+    assert.equal((await f.request(path + '/reset', { ...trial, method: 'POST' })).status, 403);
+    assert.equal((await f.request(path, { ...trial, method: 'PATCH', body: { name: 'X', role: 'MEMBER', disabled: true } })).status, 403);
+    assert.equal(f.auth.userById(target.id).disabled, 0);
+  }
+  assert.equal(f.auth.get('SELECT count(*) AS n FROM grants').n, 0);
+  for (const [path, method] of [['/api/workspace', 'GET'], ['/api/workspace/key', 'GET'], ['/api/workspace', 'PUT'],
+    ['/api/place-search', 'GET'], ['/api/ai/assist', 'POST'], ['/api/photos/recognize', 'POST']]) {
+    const response = await f.request(path, { ...employee, method, body: {} });
+    assert.equal(response.status, 403, path);
+    assert.match(response.value.error, /試用帳號/);
+    assert.equal((await f.request(path, { ...trial, method, body: {} })).status, 403, path);
+  }
+  assert.equal((await f.request('/api/sessions', employee)).status, 403);
+  assert.equal((await f.request('/api/password', { ...employee, method: 'POST' })).status, 403);
+  assert.equal((await f.request('/api/logout', { ...trial, method: 'POST' })).status, 200);
+});
+
+test('platform sets role permissions per org, preserves audit and blocks stale writes and outstanding links', async t => {
+  const f = await fixture(t);
+  const owner = await f.platform(await f.account('ADMIN','owner@example.test'));
+  const admin = await f.account('ADMIN','local@example.test');
+  const staff = await f.account('MEMBER');
+  const minted = await f.request('/api/admin/users/' + staff.id + '/reset', { method:'POST', ...admin });
+  const link = minted.value.link.split('=')[1];
+  const org = (await f.request('/api/admin/orgs', owner)).value.orgs[0];
+  const set = (actor, role, policy) => f.request('/api/admin/role-permissions', {
+    method: 'PUT', ...actor, body: { orgId:org.id, role, ...policy },
+  });
+  const next = { revision:0, rights:{...org.policies.ADMIN.rights, resetPasswords:false, editRoles:false, audit:false} };
+  assert.equal((await set(admin, 'ADMIN', next)).status, 403);
+  assert.equal((await set(owner, 'MEMBER', next)).status, 400);
+  assert.equal((await set(owner, 'ADMIN', { ...next, rights:{...next.rights, profiles:false} })).status, 400);
+  assert.equal((await set(owner, 'ADMIN', next)).status, 200);
+  assert.equal((await set(owner, 'ADMIN', next)).status, 409);
+  assert.equal((await f.request('/api/session', admin)).status, 401);
+  assert.equal((await f.request('/api/grant-info', { method:'POST', body:{token:link} })).status, 400);
+  const again = await f.account('ADMIN','newadmin@example.test');
+  assert.equal((await f.request('/api/admin/audit',again)).status,403);
+  assert.equal((await f.request('/api/admin/users/' + staff.id + '/reset', {method:'POST', ...again})).status,403);
+  const patch = changes => f.request('/api/admin/users/' + staff.id, { method:'PATCH', ...again, body:{name:'MEMBER', role:'MEMBER', disabled:true, ...changes} });
+  assert.equal((await patch({ role:'ADMIN' })).status,403);
+  assert.equal((await patch({ name:'renamed' })).status,403);
+  assert.equal((await patch({})).status,200);
+  assert.equal((await f.request('/api/admin/users',owner)).status,200);
+  assert((await f.request('/api/admin/audit',owner)).value.events.some(e=>e.action==='permission_disabled'));
+});
+
+test('trial admins cannot enable account changes or view identities even with legacy permissions', async t => {
+  const f = await fixture(t);
+  const owner = await f.platform(await f.account('ADMIN','owner@example.test'));
+  createOrg(f.auth,'org-trial','試用');
+  const manager = await f.account('ADMIN', 'shared@example.test');
+  const personal = await f.account('ADMIN', 'private@example.test');
+  f.auth.run("UPDATE users SET org_id='org-trial' WHERE platform_admin=0");
+  const orgs = (await f.request('/api/admin/orgs',owner)).value.orgs;
+  const policy = orgs.find(o=>o.id==='org-trial').policies.ADMIN;
+  const update = body => f.request('/api/admin/role-permissions', { method:'PUT', ...owner, body:{orgId:'org-trial',role:'ADMIN',...body} });
+  const old = { ...policy.rights, audit:true, profiles:true, changeStatus:true, resetPasswords:true, invite:true };
+  assert.equal((await update({ revision:0, rights:old })).status,403);
+  const granted = await update({revision:0,rights:{...policy.rights,audit:true}});
+  assert.equal(granted.status,200);
+  f.auth.run("UPDATE account_permissions SET settings=? WHERE org_id='org-trial'",JSON.stringify(old));
+  const member = await f.account('MEMBER','member@example.test');
+  f.auth.run("UPDATE users SET org_id='org-trial' WHERE id=?", member.id);
+  const directory = (await f.request('/api/admin/users',manager)).value.users;
+  assert.equal(directory.length, 2);
+  assert(directory.every(row => !row.email && row.id.startsWith('row-')));
+  assert.equal((await f.request('/api/admin/users/'+member.id+'/reset',{method:'POST',...manager})).status,403);
+  assert.equal((await f.request('/api/admin/users/'+member.id,{method:'PATCH',...manager,body:{name:'test',role:'MEMBER',disabled:true}})).status,403);
+  assert.equal(f.auth.userById(member.id).disabled,0);
+  assert.equal((await f.request('/api/admin/users',{method:'POST',...manager,body:{name:'test',role:'MEMBER',email:'new@example.test'}})).status,403);
+  const events = (await f.request('/api/admin/audit',manager)).value.events;
+  assert(events.length && events.every(e=>e.anonymous && !e.target && !e.actor && !e.target_email && !e.actor_email));
+  assert.equal((await f.request('/api/admin/users/'+personal.id+'/reset',{method:'POST',...manager})).status,403);
+  assert.equal((await f.request('/api/admin/users/'+personal.id,{method:'PATCH',...manager,body:{name:'ADMIN',role:'ADMIN',disabled:true}})).status,403);
+  assert.equal((await f.request('/api/admin/users/'+manager.id+'/reset',{method:'POST',...manager})).status,403);
+});

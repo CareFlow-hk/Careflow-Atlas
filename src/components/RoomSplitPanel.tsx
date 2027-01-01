@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ClipboardPlus, Scissors, X } from "lucide-react";
 import type { OutreachSnapshot, Unit } from "../domain/types";
 import { getOpenFollowUps, unitState } from "../domain/types";
@@ -61,7 +61,7 @@ export interface RoomSplitPanelProps {
 }
 
 /**
- * How many 劏房 rooms one unit is divided into, set in place under 新增樓層 rather than in a
+ * How many 劏房 rooms one unit is divided into, set in place beside 新增樓層 rather than in a
  * dialog of its own — the number is a property of the unit, and the unit is already on screen.
  * 1 merges the rooms back, which is the only way a room is removed.
  */
@@ -71,17 +71,29 @@ export function RoomSplitPanel({ snapshot, unitId, onStructureChange, onClose, c
   /** Only set once someone types: until then the field follows the unit's own room count. */
   const [typed, setTyped] = useState<string>();
   const [problem, setProblem] = useState<string>();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the split panel opens deep inside a scrolling sheet; bring it into view
+  // above the sticky action bar so its number field, 建立 button and × are all reachable.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia("(max-width: 760px)").matches) return;
+    panelRef.current?.scrollIntoView({ block: "start" });
+  }, [children.length]);
+
   if (!unit) return null;
   const rooms = typed ?? String(children.length || 2);
   const count = Number(rooms);
 
   return (
-    <div className="cf-room-split" role="group" aria-label={`新增劏房：${unit.label}`}>
+    <div className="cf-room-split" role="group" aria-label={`新增劏房：${unit.label}`} ref={panelRef}>
       <header>
         <div><span className="cf-caps">Split · 新增劏房</span><h4>{unit.label}</h4></div>
-        <button type="button" onClick={onClose} aria-label="收起新增劏房"><X size={15} /></button>
+        <button type="button" data-guide="split-close" onClick={onClose} aria-label="收起新增劏房"><X size={15} /></button>
       </header>
-      <form onSubmit={event => {
+      <div data-practice="split" />
+      {/* Pinned above the structure panel's fixed action bar (see StructureBar), so the 分間
+          button is never the thing the bar covers when the panel is scrolled. */}
+      <form className="cf-room-split__form" onSubmit={event => {
         event.preventDefault();
         const refused = onStructureChange({ kind: "split", unitId: unit.id, rooms: count });
         setProblem(refused);
@@ -94,7 +106,7 @@ export function RoomSplitPanel({ snapshot, unitId, onStructureChange, onClose, c
             that there is nothing to type but a refusal. */}
         <input type="number" min={canDelete ? 1 : Math.max(children.length, 1)} max={MAX_ROOMS} value={rooms} onChange={event => setTyped(event.target.value)} aria-label="劏房間數" />
         <span>間</span>
-        <button type="submit"><Scissors size={14} />{roomCountAction(count, children.length)}</button>
+        <button type="submit" data-guide="split-submit"><Scissors size={14} />{roomCountAction(count, children.length)}</button>
       </form>
       <p className="cf-room-split__hint">{children.length
         ? `現在有 ${children.length} 間。填 1 即合併回一個單位；房間的記錄會跟着一起刪除，要先確認。`

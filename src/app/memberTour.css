@@ -1,0 +1,303 @@
+/*
+ * 員工導覽卡片（真人操作、做對自動前進）。
+ *
+ * 约定（与 src/styles.test.ts 的共用规则一致）：
+ *  - 圆角只用 --radius-* 记号，不用 border-left 宽度，不用 inset 阴影；
+ *  - 卡片与按钮都带 .member-tour 前缀，够具体到压过 .account-page / dialog 里的通用按钮样式；
+ *  - 「繼續 →」是唯一的前进动作：2px 实线边框、位置固定在动作列最左、可用键盘聚焦。
+ */
+
+/* 信息屏：浅绿底。示范操作屏：底色略深，并带较深的绿标记与箭头（标记本身在下面）。 */
+.member-tour {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #b9cfc2;
+  border-radius: var(--radius-md);
+  background: #eef5f0;
+  color: #183b30;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  /* 挂进对话框时吸底：dialog 之外的内容会被 inert，卡片必须留在 dialog 里面。 */
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+}
+
+.member-tour p {
+  margin: 0;
+}
+
+.member-tour__recovery {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: #fff4d9;
+  color: #7a4a12;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.member-tour__hint {
+  color: #4d695d;
+  font-size: 13px;
+}
+
+.member-tour__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.member-tour__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.member-tour__tag.is-info {
+  background: #dcebe2;
+  color: #175747;
+}
+
+.member-tour__tag.is-demo {
+  background: #175747;
+  color: #fff;
+}
+
+.member-tour__progress {
+  margin-left: auto;
+  color: #4d695d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.member-tour__copy {
+  display: grid;
+  gap: 4px;
+}
+
+.member-tour__next {
+  color: #2c4c40;
+}
+
+.member-tour__failed {
+  color: #8a3b2d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.member-tour__status {
+  color: #4d695d;
+  font-size: 13px;
+}
+
+.member-tour__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 唯一的前进动作：带明显边框的白底按钮。 */
+.member-tour .member-tour__continue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 2px solid #175747;
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: #175747;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.member-tour .member-tour__continue:hover:enabled {
+  background: #dcebe2;
+}
+
+.member-tour .member-tour__continue:disabled {
+  border-color: #8aa495;
+  color: #6c8579;
+  cursor: default;
+}
+
+.member-tour .member-tour__retry,
+.member-tour__secondary button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid #8aa495;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #2c4c40;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.member-tour .member-tour__retry {
+  border-color: #175747;
+  color: #175747;
+  font-weight: 700;
+}
+
+.member-tour__secondary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.member-tour__secondary button:disabled {
+  color: #8a9a92;
+  cursor: default;
+}
+
+.member-tour .member-tour__continue:focus-visible,
+.member-tour .member-tour__retry:focus-visible,
+.member-tour__secondary button:focus-visible {
+  outline: 3px solid #175747;
+  outline-offset: 2px;
+}
+
+/* 手机：触控目标至少 44px，次要动作换行到下面。 */
+@media (max-width: 760px) {
+  .member-tour {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .member-tour .member-tour__retry,
+  .member-tour__secondary button {
+    min-height: 44px;
+  }
+
+  .member-tour__secondary {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+}
+
+/* 設定頁的停靠槽：設定頁內容比視窗高，槽在自然位置會落在摺線以下；
+   卡片停靠時讓槽吸在捲動視窗底部——不必捲動就看得見，也不會撞上右上角的帳號選單。
+   捲到最底時槽回到原位，不會蓋住「結束試用」。 */
+.account-page [data-practice="settings"] {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+}
+
+/* 設定頁自己帶 overflow:auto（src/auth/accounts.css），會變成 sticky 的捲動容器；
+   它是自動高度、不會自己捲動，槽就永遠吸不上去。卡片停靠期間讓它不攔捲動，
+   捲動與吸底改由 host（main.account-settings-host）負責；沒有卡片時不生效。 */
+.account-page:has([data-practice="settings"] .member-tour) {
+  overflow: visible;
+}
+
+.app-shell .practice-task {
+  display: grid; gap: 2px; color: #174c3d; text-align: left; padding: 12px;
+  width: calc(100% - 12px); margin: 6px; background: #e9f5ec; border: 0;
+  border-radius: var(--radius-md); cursor: pointer; overflow-wrap: anywhere;
+}
+.practice-task span { font-size: 13px; color: #426657; }
+
+/* 工作台步骤的導覽卡佔用單獨一行，不參與工作台內容的捲動。 */
+.app-shell > .member-tour { position: relative; flex: none; }
+.app-shell:has(> .member-tour) .fp-editor.add-building { max-height: min(60vh, 520px); }
+.cf-editor .cf-dialog__footer:has(.member-tour) { flex-direction: column; align-items: stretch; }
+
+@media (max-width: 760px) {
+  .app-shell:has(> .member-tour) > .workspace,
+  .app-shell:has(> .member-tour-resume) > .workspace { position: relative; flex: 1 1 0%; height: auto; min-height: 0; }
+  .app-shell > .member-tour { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .app-shell:has(> .member-tour) .map-scene .fp-editor-dock--add {
+    bottom: 8px; max-height: calc(100% - env(safe-area-inset-top, 0px) - 84px);
+  }
+  .app-shell:has(> .member-tour) .map-scene .fp-editor.add-building { max-height: min(calc(100dvh - 272px), 440px); }
+  .app-shell:has(> .member-tour):has(.fp-editor-dock--add) .cf-mobile-sheet.is-collapsed { visibility: hidden; }
+  /* 導覽進入新增大廈面板後，卡片也佔用面板高度。讓面板按內容撐開，
+     短螢幕和鍵盤彈起時由外層 dock 捲動，避免搜尋結果被壓至零高。 */
+  .app-shell .map-scene .fp-editor.add-building:has([data-practice="add"] .member-tour) {
+    max-height: none;
+    align-self: flex-start;
+  }
+  .member-tour { gap: 5px; padding-inline: 9px; }
+  .member-tour .member-tour__actions { gap: 4px; justify-content: space-between; }
+  .member-tour .member-tour__secondary { display: contents; }
+  .member-tour .member-tour__secondary button { padding-inline: 5px; font-size: 13px; }
+  .member-tour .member-tour__continue { padding-inline: 8px; }
+}
+
+/* 结构示范用完整的操作区，不与固定的记录按钮叠在一起。 */
+.cf-dialog--import .cf-import__bar:has(.member-tour) { display: flex; flex-wrap: wrap; }
+.cf-dialog--import .cf-import__bar:has(.member-tour) [data-practice] { flex-basis: 100%; }
+
+/* 每一步要操作的控件：外框畫在獨立圖層上，避免被對話框、清單或地圖工具
+   （overflow: hidden / auto）剪掉。位置由 MemberTour 每幀按目標位置重算，
+   貼邊時向內收，窄螢幕也保持完整可見。 */
+.member-tour-focus {
+  box-sizing: border-box;
+  z-index: 2147483000;
+  pointer-events: none;
+  border: 3px solid #d97706;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28);
+}
+
+.member-tour__step-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #5b6f48;
+}
+
+/* 退出導覽後的返回按鈕：停在這一步原本的區塊，找不到時退回對話框或工作台。 */
+.member-tour-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  align-self: flex-end;
+  margin: 8px 12px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #c9d98a;
+  border-radius: var(--radius-sm);
+  background: #eef5d4;
+  color: #243a17;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(42, 32, 15, 0.14);
+}
+
+.member-tour-resume:hover { background: #e4efbd; }
+.member-tour-resume small { font-weight: 500; color: #5c7045; }
+.member-tour-resume:focus-visible { outline: 3px solid #175747; outline-offset: 2px; }
+
+.app-shell > .member-tour-resume { flex: none; }
+
+@media (max-width: 760px) {
+  .member-tour-resume { min-height: 44px; }
+}
+
+/* 分間面板裡的導覽卡：留在面板中間，不要在版面裡吸底，否則會蓋住分間按鈕與收起「×」。 */
+.cf-room-split [data-practice="split"] > .member-tour {
+  position: static;
+}

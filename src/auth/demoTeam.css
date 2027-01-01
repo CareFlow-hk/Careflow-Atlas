@@ -1,0 +1,150 @@
+/*
+ * The administrator trial page: a fictional team and district in memory.
+ * Everything is scoped under `.trial-settings` so the other account pages keep their own rules.
+ * Layers: a fixed bar, one scrolling content area, a fixed action bar.
+ */
+.authenticated-app > .trial-settings[hidden], .authenticated-workspace[hidden] { display: none; }
+.trial-settings.account-page {
+  --trial-gutter: max(16px, calc((100vw - 1100px) / 2));
+  display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; line-height: 1.6;
+}
+.trial-settings [data-practice="settings"] { flex: none; }
+.trial-settings [data-practice="settings"]:empty { display: none; }
+
+/* 顶部固定栏：不透明，只有下面的内容滚过时才加一层浅阴影。 */
+.trial-settings.account-page .trial-settings__bar {
+  flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+  padding: 10px var(--trial-gutter); background: #fff; border-bottom: 1px solid #dce6db;
+}
+.trial-settings.account-page .trial-settings__bar.is-scrolled { box-shadow: 0 2px 8px #173a3014; }
+.trial-settings__title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.trial-settings__title h1 { margin: 0; font-size: 20px; line-height: 1.3; white-space: nowrap; }
+.trial-settings__badge {
+  flex: none; padding: 2px 8px; border: 1px solid #b9cfc2; border-radius: var(--radius-sm);
+  background: #e4f1ea; color: #175747; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.trial-settings__actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.trial-settings__menu-label { font-size: 13px; color: #4d695d; white-space: nowrap; }
+
+/* 触控目标与文字：至少 44px，标签不会被挤成竖排。 */
+.trial-settings.account-page button { min-height: 44px; min-width: 44px; white-space: nowrap; touch-action: manipulation; }
+.trial-settings.account-page button:disabled { cursor: default; }
+.trial-settings.account-page button:focus-visible,
+.trial-settings .account-menu > summary:focus-visible { outline: 2px solid #175747; outline-offset: 2px; }
+.trial-settings.account-page .trial-settings__primary {
+  display: inline-flex; align-items: center; gap: 6px; border-color: #175747; background: #175747; color: #fff; font-weight: 600;
+}
+.trial-settings.account-page .trial-settings__primary:hover { background: #0f3f33; }
+.trial-settings .account-menu > summary { min-height: 44px; min-width: 44px; border: 1px solid #8aa495; background: #f6faf7; }
+.trial-settings .account-menu__list { z-index: 60; }
+.trial-settings .account-menu__list button { min-height: 44px; padding: 0 10px; border: 0; background: transparent; text-align: left; }
+/* 能输入的控件一律 16px 字体，聚焦时手机不会缩放。 */
+.trial-settings input, .trial-settings select, .trial-settings textarea { font-size: 16px; touch-action: manipulation; }
+
+/* 唯一的滚动区，以及里面的两列。 */
+.trial-settings__scroll {
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 16px var(--trial-gutter) 24px;
+}
+.trial-settings__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.trial-settings__column { display: grid; gap: 16px; min-width: 0; }
+@media (max-width: 860px) { .trial-settings__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* 浅色卡片配细分隔线；被高亮的卡片仍然保留自己的标题。 */
+.trial-settings .trial-card,
+.trial-settings.account-page .trial-settings__lock {
+  min-width: 0; margin: 0; padding: 16px; border: 1px solid #d7e0d9; border-radius: var(--radius-md); background: #fff;
+}
+.trial-settings .trial-card.is-target { box-shadow: 0 0 0 2px #175747; }
+.trial-settings .trial-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 18px; line-height: 1.3; }
+.trial-settings .trial-card h2 svg { flex: none; color: #175747; }
+.trial-settings .trial-card p { margin: 0 0 8px; }
+.trial-settings .trial-card p:last-child { margin-bottom: 0; }
+.trial-card__count { margin-left: auto; font-size: 13px; font-weight: 500; color: #4d695d; white-space: nowrap; }
+
+.demo-team__notice {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px;
+  border: 1px solid #cfe0d6; border-radius: var(--radius-md); background: #eef5f0; color: #2c4c40; font-size: 14px;
+}
+.demo-team__notice svg { flex: none; margin-top: 3px; }
+
+/* 街区进度：四个数字一起换行，「3 / 3」不会被拆开。 */
+.trial-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 8px; margin: 0 0 12px; }
+.trial-metrics > div { padding: 10px 12px; border: 1px solid #e2eae4; border-radius: var(--radius-sm); background: #f7faf8; }
+.trial-metrics dt { font-size: 13px; color: #4d695d; }
+.trial-metrics dd { margin: 2px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.trial-metrics__pair { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.trial-metrics__pair small { font-size: 14px; font-weight: 500; color: #4d695d; }
+
+/* 团队示范：每人一行，状态、操作和反馈都在同一行。 */
+.demo-team__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid #e6ede8; }
+.demo-team__person {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  padding: 12px 10px 12px 16px; border-bottom: 1px solid #e6ede8;
+}
+/* 用左侧条纹而不只靠颜色：已暂停的行同时有文字和暂停图示。 */
+.demo-team__person::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; background: #175747; }
+.demo-team__person.is-paused { background: #f3f5f4; }
+.demo-team__person.is-paused::before { background: #8a9a92; }
+.demo-team__who { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.demo-team__who strong { font-size: 16px; }
+.demo-team__state { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #175747; }
+.demo-team__person.is-paused .demo-team__state { color: #5b6b64; }
+.demo-team__feedback { flex-basis: 100%; margin: 0; font-size: 13px; color: #175747; }
+.demo-team__person button { flex: none; }
+.trial-settings .trial-card .demo-team__hint { margin: 12px 0 0; font-size: 13px; color: #4d695d; }
+
+/* 角色按钮只切换说明；选中的那个用文字和勾号标明。 */
+.trial-settings .trial-card [aria-pressed="true"] { display: inline-flex; align-items: center; gap: 6px; border-color: #175747; background: #175747; color: #fff; }
+.trial-role__chosen { padding: 0 6px; border-radius: var(--radius-sm); background: #ffffff33; font-size: 12px; }
+
+/* 定位：默认关闭，导览不会弹权限请求，导览期间锁定。 */
+.trial-settings__legend { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.trial-settings__lock:disabled { color: #5b6b64; }
+.trial-settings__note { margin: 0 0 10px; font-size: 13px; color: #4d695d; }
+.trial-settings.account-page .trial-settings__lock .account-location { margin: 0; padding: 0; border: 0; background: none; }
+.trial-settings .account-location__heading h2 { font-size: 16px; }
+
+/* 导览：浅色说明卡；模拟操作的步骤带深色标签和箭头。 */
+.manager-tour {
+  display: grid; gap: 10px; margin: 12px var(--trial-gutter); padding: 14px 16px;
+  border: 1px solid #b9cfc2; border-radius: var(--radius-md); background: #eef5f0; color: #183b30;
+}
+.manager-tour__copy { display: grid; gap: 4px; }
+.manager-tour__step { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: #4d695d; }
+.manager-tour__tag {
+  justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+  border-radius: var(--radius-sm); background: #dcebe2; color: #175747; font-size: 12px; font-weight: 700;
+}
+.manager-tour__tag.is-demo { background: #175747; color: #fff; }
+.manager-tour__title { margin: 0; font-size: 20px; line-height: 1.3; }
+.manager-tour__body { margin: 0; font-size: 15px; }
+.manager-tour__hint { margin: 0; font-size: 14px; color: #2c4c40; }
+.manager-tour__empty { margin: 0; font-size: 14px; color: #4d695d; }
+.manager-tour__task { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; margin: 0; }
+.manager-tour__task > div { padding: 8px 10px; border: 1px solid #d5e2d9; border-radius: var(--radius-sm); background: #fff; }
+.manager-tour__task dt { font-size: 12px; color: #4d695d; }
+.manager-tour__task dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.manager-tour__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* 唯一能让导览前进的控件：带边框的「繼續 →」。 */
+.manager-tour__foot .manager-tour__next {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  border: 2px solid #175747; background: #fff; color: #175747; font-weight: 700;
+}
+@media (min-width: 900px) {
+  .manager-tour:has(.manager-tour__task) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .manager-tour:has(.manager-tour__task) .manager-tour__task { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
+}
+
+/* 底部固定操作栏：可选的导览入口。导览进行时隐藏，只剩「繼續」能前进。 */
+.trial-settings__foot {
+  flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  padding: 10px var(--trial-gutter) calc(10px + env(safe-area-inset-bottom, 0px));
+  background: #fff; border-top: 1px solid #dce6db;
+}
+.trial-settings__foot span { font-size: 13px; color: #4d695d; }
+.trial-settings.account-page .trial-settings__tour { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .authenticated-workspace.trial-workspace > .app-shell { min-height: 0; height: var(--app-viewport-height, 100dvh); }
+}

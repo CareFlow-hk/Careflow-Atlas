@@ -1,5 +1,5 @@
 import { AlertCircle, CalendarDays, Save, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 import { previewState, type CoverageStatus, type HousingAssessment, type OptionField, type OptionNotes, type Observation } from "../domain/types";
 import { stateColors, supportCategoryLabels } from "../domain/presentation";
 import { applyCoverageChange, markTouched, menuChoices, customOptionFor, type CustomOptions, type DependentFields } from "../domain/optionPrefs";
@@ -60,8 +60,21 @@ export interface ObservationDraft {
   confirmNoSubdivision?: boolean;
 }
 
+/**
+ * One trial edit only. Moving between the phone sheet and desktop dialog remounts the form, so
+ * retain its values in the parent until save or cancel.
+ */
+export interface TrialFormState {
+  fields: DependentFields;
+  category: string;
+  values: FormData;
+  details: boolean[];
+}
+
 export interface ObservationEditorProps {
   open: boolean;
+  /** 試填草稿：父層保存、重掛載後交回來（預填欄位與「更多」開合），不代替人儲存。 */
+  trialForm?: RefObject<TrialFormState | null>;
   targetLabel: string;
   subjectId?: string;
   subjectType?: "UNIT" | "BUILDING";
@@ -81,6 +94,8 @@ export interface ObservationEditorProps {
   onChangeContext?: () => void;
   /** This account's self-defined choices. They are managed under 設定 › 高級設定. */
   optionPrefs?: CustomOptions;
+  /** 試用引導：每一步由人自己選，不因覆蓋狀態自動補上住房判斷或資料來源。 */
+  guidedChoices?: boolean;
   /**
    * Pre-selects 住房判斷 where the subject itself already answers the question — a
    * 劏房 room exists only because someone split its unit into rooms, so "工作人員已
@@ -139,7 +154,7 @@ const seedFields = (defaultCoverage?: CoverageStatus, defaultAssessment?: Housin
  * one — and there is nothing to carry over for a room with no record, so it opens blank.
  * The recorder replaces either with one tap.
  */
-export function ObservationEditor({ open, targetLabel, subjectId, batch, selectedUnits, onRemoveUnit, variant = 'dialog', onChangeContext, optionPrefs = {}, defaultAssessment, defaultCoverage, onClose, onSubmit }: ObservationEditorProps) {
+export function ObservationEditor({ open, trialForm, targetLabel, subjectId, batch, selectedUnits, onRemoveUnit, variant = 'dialog', onChangeContext, optionPrefs = {}, defaultAssessment, defaultCoverage, guidedChoices = false, onClose, onSubmit }: ObservationEditorProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -162,12 +177,37 @@ export function ObservationEditor({ open, targetLabel, subjectId, batch, selecte
     } else if (!open && dialog.open) dialog.close();
   }, [open, variant]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    // Reset when the dialog opens, so a finished entry never seeds the next one.
-    setFields(seedFields(defaultCoverage, defaultAssessment));
-    setCategory(""); setError(""); setInvalidField("");
-  }, [open, defaultCoverage, defaultAssessment]);
+    const draft = trialForm?.current;
+    // Reset when the dialog opens, so a finished entry never seeds the next one; a draft the
+    // parent kept across a remount is put back instead of thrown away.
+    setFields(draft?.fields ?? seedFields(defaultCoverage, defaultAssessment));
+    setCategory(draft?.category ?? ""); setError(""); setInvalidField("");
+    if (!draft || !formRef.current) return;
+    for (const el of formRef.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[name], textarea[name]')) {
+      if (el.type === 'radio') continue;
+      if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = draft.values.has(el.name);
+      else el.value = String(draft.values.get(el.name) ?? '');
+    }
+    formRef.current.querySelectorAll('details').forEach((el, i) => { el.open = draft.details[i] ?? false; });
+  }, [open, defaultCoverage, defaultAssessment, trialForm]);
+
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (!trialForm || !form || !open) return;
+    const save = () => {
+      trialForm.current = { fields, category, values: new FormData(form),
+        details: Array.from(form.querySelectorAll('details'), el => el.open) };
+    };
+    save();
+    form.addEventListener('input', save);
+    form.addEventListener('toggle', save, true);
+    return () => {
+      form.removeEventListener('input', save);
+      form.removeEventListener('toggle', save, true);
+    };
+  }, [trialForm, open, fields, category]);
 
   const close = () => {
     if (saving) return;
@@ -251,6 +291,9 @@ export function ObservationEditor({ open, targetLabel, subjectId, batch, selecte
   const form = (
       <form ref={formRef} className={`cf-editor${variant === 'sheet' ? ' cf-editor--sheet' : ''}`} onSubmit={submit} noValidate>
         <header className={`cf-dialog__header${variant === 'sheet' ? ' cf-editor__context' : ''}`}><div><span className="cf-eyebrow">記錄今次結果</span><div className="cf-editor__target"><h2 id="observation-title">{targetLabel}</h2>{variant === 'sheet' && onChangeContext && <button type="button" className="cf-editor__change" onClick={onChangeContext}>更改</button>}</div>{variant === 'sheet' && selectedUnits && <ul className="cf-editor__selected" aria-label="本次已選單位">{selectedUnits.map(unit => <li key={unit.id}><span>{unit.label}</span>{onRemoveUnit && <button type="button" aria-label={`取消本次 ${unit.label}`} onClick={() => onRemoveUnit(unit.id)}><X size={14} /></button>}</li>)}</ul>}</div><button type="button" className="cf-icon-button" onClick={close} aria-label="關閉"><X /></button></header>
+        {/* The one scrolling part of the form: the header above and the action bar below stay put,
+            so the close and save keys are visible however long the answers are. */}
+        <div className="cf-editor__body">
         {/* One batch writes the same result to every picked unit. A follow-up filled here is
             also written once per picked unit, so a batch visit can leave each door its own
             task; leaving it blank writes none, exactly like a single record (2026-11-15). */}
@@ -263,7 +306,7 @@ export function ObservationEditor({ open, targetLabel, subjectId, batch, selecte
             note={defaultCoverage && fields.coverage?.value === defaultCoverage ? "沿用上次結果" : undefined}
             choices={menuChoices("coverage", optionPrefs)}
             value={fields.coverage?.value ?? ""}
-            onChange={next => { clearValidation("coverageStatus"); setFields({ ...applyCoverageChange(fields, resolved("coverage", next)), coverage: { value: next, touched: true } }); }}
+            onChange={next => { clearValidation("coverageStatus"); setFields(guidedChoices ? { ...fields, coverage: { value: next, touched: true } } : { ...applyCoverageChange(fields, resolved("coverage", next)), coverage: { value: next, touched: true } }); }}
             dotFor={choice => choice ? stateColors[previewState(resolved("coverage", choice) as CoverageStatus, undefined, false)] : undefined} />
           <ChoiceRow legend="住房判斷" name="housingAssessment" required error={choiceError("housingAssessment")}
             choices={menuChoices("assessment", optionPrefs)}
@@ -296,8 +339,11 @@ export function ObservationEditor({ open, targetLabel, subjectId, batch, selecte
           </div>
           <div className="cf-form-grid"><label><span>負責人</span><input name="assignee" /></label><label className="cf-field--wide"><span>時間原話／待確認</span><input name="timingNote" placeholder="例如：翌日午後，實際日期待確認" /></label></div>
         </details>
+        {/* 提示在錯誤條之上，儲存鍵在錯誤條之下：錯誤條夾在兩者之間，貼着捲動區底邊，不會蓋住儲存鍵。 */}
+        <p className="cf-editor__hint">儲存後舊記錄仍會保留。</p>
         {error && !["coverageStatus", "housingAssessment", "sourceType"].includes(invalidField) && <p role="alert" className="cf-error"><AlertCircle size={17} />{error}</p>}
-        <footer className="cf-dialog__footer"><span>儲存後舊記錄仍會保留。</span><div><button type="button" className="cf-button cf-button--ghost" onClick={close}>取消</button><button className="cf-button cf-button--primary" disabled={saving}><Save size={17} />{saving ? "儲存中…" : "儲存記錄"}</button></div></footer>
+        </div>
+        <footer className="cf-dialog__footer"><div data-practice="record" /><div><button type="button" className="cf-button cf-button--ghost" onClick={close}>取消</button><button className="cf-button cf-button--primary" data-guide="save-record" disabled={saving}><Save size={17} />{saving ? "儲存中…" : "儲存記錄"}</button></div></footer>
       </form>
   );
   if (variant === 'sheet') return <section className="cf-observation-sheet" aria-labelledby="observation-title">{form}</section>;
